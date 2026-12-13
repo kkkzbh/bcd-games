@@ -124,6 +124,16 @@ AROUND = {
     # patch edits dlls/opengl32/unix_private.h, which only the unix side (built earlier, in ntdll-unix)
     # includes; the PE DLL (thunks.c, wgl.c) does not. Upstream's Mac keeps an opengl32-optin.dll from
     # before that patch. The header goes back to the pin for this step and the patch is applied again after.
+    # BCD pins a SPIRV-LLVM-Translator for LLVM 21 and 22; upstream's Mac has one of those, the xcode-27
+    # image's Homebrew llvm is newer. The script takes KK_LLVM_CONFIG; Homebrew's llvm@22 provides it.
+    "Build KosmicKrisp for iOS": ("""\
+      - name: Hiro - LLVM 22 for KosmicKrisp's SPIR-V translator
+        if: steps.kkcache.outputs.cache-hit != 'true'
+        run: |
+          brew install llvm@22
+          echo "KK_LLVM_CONFIG=$(brew --prefix llvm@22)/bin/llvm-config" >> "$GITHUB_ENV"
+
+""", ""),
     "Build extra Wine DLLs for arm64ec": ("""\
       - name: Hiro - opengl32 as pinned for its opt-in PE DLL
         run: git -C wine checkout -- dlls/opengl32/unix_private.h

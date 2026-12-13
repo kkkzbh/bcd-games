@@ -426,6 +426,12 @@ jobs:
             app/Madeira/licenses/KosmicKrisp-Mesa-license.rst
           key: kosmickrisp-v1-${{ hashFiles('build/mesa-ios/build-kosmickrisp-bcd.sh', 'build/mesa-ios/build-kosmickrisp.sh', 'build/mesa-ios/build-playport-kosmickrisp.sh', 'build/mesa-ios/fetch-playport.py', 'build/mesa-ios/kk-stale-source.sh', 'build/mesa-ios/kosmickrisp-ios-arm64.cross', 'build/mesa-ios/kosmickrisp-patches/*.patch', 'build/mesa-ios/playport-patches/*.patch') }}
 
+      - name: Hiro - LLVM 22 for KosmicKrisp's SPIR-V translator
+        if: steps.kkcache.outputs.cache-hit != 'true'
+        run: |
+          brew install llvm@22
+          echo "KK_LLVM_CONFIG=$(brew --prefix llvm@22)/bin/llvm-config" >> "$GITHUB_ENV"
+
       - name: Build KosmicKrisp for iOS
         id: kkbuild
         if: steps.kkcache.outputs.cache-hit != 'true'
