@@ -27,7 +27,7 @@ jobs:
     # madeira-bcd: runs only in the owner's repository; a fork's run is skipped.
     # Hiro fork: also runs in kkkzbh/bcd-games, which publishes a GitHub release + SideStore source.
     if: github.repository == 'thebcd69/madeira-bcd' || github.repository == 'kkkzbh/bcd-games'
-    runs-on: macos-15
+    runs-on: macos-26 # Hiro fork: newest Xcode on GitHub (26.6); upstream builds on a Mac with Xcode 27
     # contents: write only so the token can see DRAFT releases, which is where
     # the Metal Shader Converter installer is kept (drafts are not public).
     # Nothing in this job creates, edits or pushes anything.
