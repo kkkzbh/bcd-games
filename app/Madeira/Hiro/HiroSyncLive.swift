@@ -220,8 +220,9 @@ enum HiroSync {
                     if outcome.settled { HiroStateStore.update(session.context.key) { $0.open = nil } }
                     if case .conflict = outcome { conflicts.append(session.context) }
                 }
+                let firstConflict = conflicts.first
                 await MainActor.run {
-                    if let first = conflicts.first, active == nil { askAboutConflict(first, then: nil) }
+                    if let first = firstConflict, active == nil { askAboutConflict(first, then: nil) }
                     done()
                 }
             }
@@ -238,8 +239,9 @@ enum HiroSync {
     /// choice (start the game); `cancelled`: after Cancel.
     private static func askAboutConflict(_ context: HiroGameContext, then: (() -> Void)?, cancelled: (() -> Void)? = nil) {
         Task.detached(priority: .userInitiated) {
-            var latest: HiroSaveInfo?
-            if let config = HiroConfig.load() { latest = (try? await HiroAPI(config: config).latest(context.gameID)) ?? nil }
+            var fetched: HiroSaveInfo?
+            if let config = HiroConfig.load() { fetched = (try? await HiroAPI(config: config).latest(context.gameID)) ?? nil }
+            let latest = fetched
             await MainActor.run {
                 let server = latest.map { "\($0.device ?? "另一台设备") 在 \(when($0.createdAt)) 上传的版本 \($0.version)" } ?? "服务器上的另一份存档"
                 let message = "Hiro 上有 \(server)，而这台设备的存档在上次同步后也改过。\n\n"
