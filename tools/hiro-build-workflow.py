@@ -7,7 +7,7 @@
 
 The fork keeps build-ipa.yml byte for byte as upstream ships it, so merging upstream never
 conflicts there. This script derives the fork's build from it:
-  - runs in kkkzbh/bcd-games on a push to hiro, on GitHub's macOS 26 runner (newest Xcode there);
+  - runs in kkkzbh/bcd-games on a push to hiro, on GitHub's xcode-27 runner (Xcode 27, iOS 27 SDK);
   - leaves out upstream's host tests (steps named "Check ..." that only run tests/host/ scripts,
     and tests/host/ command lines in the other steps): they test BCD's own code, upstream runs
     them, and many need files the public repository does not have (docs/); every step that
@@ -105,7 +105,7 @@ HEAD_EDITS = [
      "'.github/workflows/hiro-sync-upstream.yml']\n"),
     ("  group: build-ipa\n", "  group: hiro-build-ipa\n"),
     ("    if: github.repository == 'thebcd69/madeira-bcd'\n", f"    if: github.repository == '{REPO}'\n"),
-    ("    runs-on: macos-15\n", "    runs-on: macos-26\n"),
+    ("    runs-on: macos-15\n", "    runs-on: xcode-27\n"),   # GitHub's Xcode 27 image (macOS 27, iOS 27 SDK), as upstream builds
 ]
 
 STEP_EDITS = {

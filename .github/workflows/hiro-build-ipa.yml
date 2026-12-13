@@ -27,7 +27,7 @@ jobs:
   build:
     # madeira-bcd: runs only in the owner's repository; a fork's run is skipped.
     if: github.repository == 'kkkzbh/bcd-games'
-    runs-on: macos-26
+    runs-on: xcode-27
     # contents: write only so the token can see DRAFT releases, which is where
     # the Metal Shader Converter installer is kept (drafts are not public).
     # Nothing in this job creates, edits or pushes anything.

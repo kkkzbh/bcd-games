@@ -19,7 +19,7 @@ concurrency:
 jobs:
   swift:
     if: github.repository == 'kkkzbh/bcd-games'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
