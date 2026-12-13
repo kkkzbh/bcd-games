@@ -1,0 +1,61 @@
+# Hiro fork: follows BCD's stable releases. Every hour, when thebcd69/bcd-games has a release
+# the hiro branch does not contain, it is merged in, the Hiro hooks are checked
+# (tools/check-hiro-hooks.py), hiro-build-ipa.yml is generated again from upstream's build-ipa.yml
+# (tools/hiro-build-workflow.py) and the merge is pushed with the HIRO_SYNC_DEPLOY_KEY deploy key
+# (GITHUB_TOKEN may not push workflow files, and its pushes start no workflows). The push
+# starts hiro-build-ipa.yml, which publishes the release and the SideStore source.
+# A conflict or a misplaced hook fails this run and pushes nothing.
+name: Hiro follow upstream
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hiro-sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'kkkzbh/bcd-games'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hiro
+          fetch-depth: 0
+          ssh-key: ${{ secrets.HIRO_SYNC_DEPLOY_KEY }}
+
+      - name: Merge upstream's latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG=$(gh api repos/thebcd69/bcd-games/releases/latest --jq .tag_name)
+          echo "upstream's latest release: $TAG"
+          git fetch --no-tags https://github.com/thebcd69/bcd-games.git "+refs/tags/$TAG:refs/tags/$TAG"
+          if git merge-base --is-ancestor "$TAG" HEAD; then
+            echo "::notice::hiro already contains $TAG"
+            exit 0
+          fi
+          git config user.name "hiro-sync"
+          git config user.email "hiro-sync@users.noreply.github.com"
+          if ! git merge --no-edit -m "Merge upstream BCD $TAG into hiro" "$TAG"; then
+            git diff --name-only --diff-filter=U | sed 's/^/::error::merge conflict in /'
+            echo "::error::upstream $TAG does not merge into hiro by itself: merge it by hand"
+            exit 1
+          fi
+          # The fork's build is derived from upstream's build-ipa.yml (kept unchanged): derive it again.
+          python3 tools/hiro-build-workflow.py
+          if ! git diff --quiet -- .github/workflows/hiro-build-ipa.yml; then
+            git add .github/workflows/hiro-build-ipa.yml
+            git commit -m "Hiro: regenerate hiro-build-ipa.yml from $TAG's build-ipa.yml"
+          fi
+          python3 tools/check-hiro-hooks.py
+          git push origin HEAD:hiro
+          echo "::notice::merged $TAG into hiro; the push starts the IPA build"

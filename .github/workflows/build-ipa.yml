@@ -6,10 +6,6 @@ name: Build Madeira IPA (unsigned)
 
 on:
   workflow_dispatch:
-  # Hiro fork: every push to the hiro branch that changes more than docs builds and publishes a release.
-  push:
-    branches: [hiro]
-    paths-ignore: ['docs/**', '**/*.md', '.github/workflows/hiro-swift-check.yml']
   # Paused while builds run on the owner's Mac (2026-10-13). To build on push
   # to main again, uncomment the three lines below.
   # push:
@@ -25,9 +21,8 @@ concurrency:
 jobs:
   build:
     # madeira-bcd: runs only in the owner's repository; a fork's run is skipped.
-    # Hiro fork: also runs in kkkzbh/bcd-games, which publishes a GitHub release + SideStore source.
-    if: github.repository == 'thebcd69/madeira-bcd' || github.repository == 'kkkzbh/bcd-games'
-    runs-on: macos-26 # Hiro fork: newest Xcode on GitHub (26.6); upstream builds on a Mac with Xcode 27
+    if: github.repository == 'thebcd69/madeira-bcd'
+    runs-on: macos-15
     # contents: write only so the token can see DRAFT releases, which is where
     # the Metal Shader Converter installer is kept (drafts are not public).
     # Nothing in this job creates, edits or pushes anything.
@@ -6255,11 +6250,8 @@ jobs:
       - name: Stamp version 0.1.${{ steps.bn.outputs.n }}
         shell: bash
         run: |
-          # Hiro fork: 0.1.<upstream build>.<run> so every fork build is a new version for SideStore.
-          VER=0.1.${{ steps.bn.outputs.n }}
-          if [ "$GITHUB_REPOSITORY" = kkkzbh/bcd-games ]; then VER=$VER.${{ github.run_number }}; fi
           /usr/libexec/PlistBuddy \
-            -c "Set :CFBundleShortVersionString $VER" \
+            -c "Set :CFBundleShortVersionString 0.1.${{ steps.bn.outputs.n }}" \
             -c "Set :CFBundleVersion ${{ steps.bn.outputs.n }}" \
             app/Madeira/Info.plist
           echo "::notice::version 0.1.${{ steps.bn.outputs.n }} (build ${{ steps.bn.outputs.n }})"
@@ -6404,26 +6396,7 @@ jobs:
       # owner's PRIVATE bucket, never in the repository) and put the signed BCD IPA
       # and its installation pages (7-day pre-signed links) in the same bucket.
       # A signing/upload failure is caught by the private-bucket gate below.
-      # Hiro fork: a public GitHub release with the unsigned IPA and the SideStore source
-      # (https://github.com/kkkzbh/bcd-games/releases/latest/download/source.json).
-      - name: Publish the Hiro release and SideStore source (fork)
-        if: github.repository == 'kkkzbh/bcd-games'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          N=${{ steps.bn.outputs.n }}
-          TAG=hiro-0.1.$N.${{ github.run_number }}
-          cp build-out/Madeira-0.1.$N-unsigned.ipa build-out/BCD-Hiro.ipa
-          NOTES="BCD 0.1.$N with Hiro save sync, commit ${GITHUB_SHA::8}. Unofficial fork, not the official BCD."
-          python3 tools/hiro-altsource.py --ipa build-out/BCD-Hiro.ipa --repo "$GITHUB_REPOSITORY" \
-            --tag "$TAG" --notes "$NOTES" --out build-out/source.json
-          gh release create "$TAG" build-out/BCD-Hiro.ipa build-out/source.json \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "BCD Hiro 0.1.$N.${{ github.run_number }}" --notes "$NOTES"
-
       - name: Sign for OTA install (private bucket)
-        if: github.repository != 'kkkzbh/bcd-games'
         id: ota
         continue-on-error: true
         env:
@@ -6447,7 +6420,7 @@ jobs:
       # private R2 bucket (the OTA step above). If that step did not succeed,
       # the build fails here instead of keeping the IPA somewhere public.
       - name: Check the IPA reached the private bucket
-        if: github.repository != 'kkkzbh/bcd-games' && steps.ota.outcome != 'success'
+        if: steps.ota.outcome != 'success'
         run: |
           echo "::error::OTA signing/upload did not succeed: this build's IPA was not kept anywhere (no GitHub artifact by design)"
           exit 1

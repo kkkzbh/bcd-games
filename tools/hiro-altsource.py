@@ -22,9 +22,10 @@ bcd_altsource = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(bcd_altsource)
 
 IPA_NAME = "BCD-Hiro.ipa"
+KEEP_VERSIONS = 5   # SideStore lists these under Version History, for going back after a bad build
 
 
-def make_source(repo, tag, ipa, notes):
+def make_source(repo, tag, ipa, notes, previous=None):
     info, permissions = bcd_altsource.inspect_ipa(ipa)
     base = f"https://github.com/{repo}"
     icon = (f"https://raw.githubusercontent.com/{repo}/{tag}/"
@@ -56,11 +57,21 @@ def make_source(repo, tag, ipa, notes):
                                      "on iPhone and iPad; it needs iOS 18 or later and JIT."),
             "iconURL": icon,
             "category": "games",
-            "versions": [version],
+            "versions": versions(version, previous, info["CFBundleIdentifier"]),
             "appPermissions": permissions,
         }],
         "news": [],
     }
+
+
+def versions(new, previous, bundle_id):
+    """The new version first, then the previous source's versions of the same app, newest first."""
+    older = []
+    if previous:
+        for app in previous.get("apps", []):
+            if app.get("bundleIdentifier") == bundle_id:
+                older = [v for v in app.get("versions", []) if v.get("downloadURL") != new["downloadURL"]]
+    return ([new] + older)[:KEEP_VERSIONS]
 
 
 def main():
@@ -70,8 +81,10 @@ def main():
     p.add_argument("--tag", required=True)
     p.add_argument("--notes", default="")
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--previous", type=Path, help="the last release's source.json, whose versions are kept")
     a = p.parse_args()
-    source = make_source(a.repo, a.tag, a.ipa, a.notes or a.tag)
+    previous = json.loads(a.previous.read_text()) if a.previous and a.previous.is_file() else None
+    source = make_source(a.repo, a.tag, a.ipa, a.notes or a.tag, previous)
     a.out.write_text(json.dumps(source, indent=2, ensure_ascii=False) + "\n")
     v = source["apps"][0]["versions"][0]
     print(f"source for {source['apps'][0]['bundleIdentifier']} {v['version']} ({v['buildVersion']})")
