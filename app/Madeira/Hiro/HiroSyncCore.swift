@@ -271,6 +271,25 @@ struct HiroAPI {
 
     private static func status(_ response: URLResponse) -> Int { (response as? HTTPURLResponse)?.statusCode ?? 0 }
 
+    /// Errors that mean "the server was not reached (yet)", not "the server said no": a VPN that brings the
+    /// tailnet up on demand (Shadowrocket's Tailscale) can drop or stall the first requests while it connects.
+    static func isUnreached(_ error: Error) -> Bool {
+        guard let url = error as? URLError else { return false }
+        return [.timedOut, .cannotConnectToHost, .cannotFindHost, .networkConnectionLost, .notConnectedToInternet,
+                .dnsLookupFailed, .secureConnectionFailed].contains(url.code)
+    }
+
+    /// Runs `attempt` again while the server is unreached, until `budget` seconds have passed.
+    static func retryingUnreached<T>(budget: TimeInterval, _ attempt: () async throws -> T) async throws -> T {
+        let deadline = Date().addingTimeInterval(budget)
+        while true {
+            do { return try await attempt() } catch {
+                guard isUnreached(error), Date() < deadline else { throw error }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
     func games(timeout: TimeInterval = 10) async throws -> [HiroGame] {
         let (data, response) = try await session.data(for: try makeRequest("GET", "games", timeout: timeout))
         guard Self.status(response) == 200 else { throw HiroError.http(Self.status(response), String(decoding: data, as: UTF8.self)) }
@@ -477,7 +496,9 @@ actor HiroSyncWorker {
         }
         let api = HiroAPI(config: config)
         do {
-            let result = try await api.upload(context.gameID, zip: zip, baseVersion: state.version, force: force)
+            let result = try await HiroAPI.retryingUnreached(budget: 20) {
+                try await api.upload(context.gameID, zip: zip, baseVersion: state.version, force: force)
+            }
             let outcome: HiroPushOutcome
             switch result {
             case .created(let info):
@@ -522,7 +543,9 @@ actor HiroSyncWorker {
         guard let config = HiroConfig.load() else { return .go("not configured") }
         let api = HiroAPI(config: config)
         let latest: HiroSaveInfo?
-        do { latest = try await api.latest(context.gameID) } catch { return .offline(error.localizedDescription) }
+        // Up to 25 s while the tailnet comes up on demand; the Play button shows its spinner meanwhile.
+        do { latest = try await HiroAPI.retryingUnreached(budget: 25) { try await api.latest(context.gameID, timeout: 8) } }
+        catch { return .offline(error.localizedDescription) }
         guard let latest else { return .go("the server has no saves yet") }
         let state = HiroStateStore.get(context.key)
         if latest.version == state.version && state.conflictVersion == nil { return .go("already at version \(latest.version)") }
