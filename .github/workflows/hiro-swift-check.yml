@@ -1,0 +1,60 @@
+# Hiro fork: a quick compile of the app's Swift sources (minutes), so a Swift error in the
+# Hiro sync code shows up before the multi-hour build-ipa.yml run. The link step and
+# anything that needs the engine libraries are expected to fail here; only Swift
+# diagnostics count.
+name: Hiro Swift check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [hiro]
+    paths:
+      - "app/Madeira/**/*.swift"
+      - .github/workflows/hiro-swift-check.yml
+
+concurrency:
+  group: hiro-swift-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift:
+    if: github.repository == 'kkkzbh/bcd-games'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+
+      - name: StikJIT interface for the runner's Swift
+        run: python3 tools/stikjit-interface-compat.py app/Frameworks/StikJIT.xcframework
+
+      - name: Compile (Swift diagnostics only)
+        run: |
+          set +e
+          xcodebuild -project app/Madeira.xcodeproj -target Madeira -sdk iphoneos -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO -IDEBuildingContinueBuildingAfterErrors=YES build > build.log 2>&1
+          echo "xcodebuild exit $?"
+          grep -E "\.swift:[0-9]+:[0-9]+: (error|warning):" build.log | sort -u > swift-diag.txt
+          echo "===== Swift errors ====="
+          grep ": error:" swift-diag.txt | tee swift-errors.txt
+          echo "===== Hiro warnings ====="
+          grep "/Hiro/" swift-diag.txt | grep ": warning:" || true
+          echo "===== first non-Swift errors (context) ====="
+          grep -E ": (error|fatal error):" build.log | grep -v "\.swift:" | sort -u | head -20
+          if grep -q "SwiftCompile\|CompileSwift" build.log; then :; else
+            echo "::error::no Swift compile ran, so this check proves nothing"; exit 1
+          fi
+          test ! -s swift-errors.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swift-check-log
+          path: |
+            build.log
+            swift-diag.txt
