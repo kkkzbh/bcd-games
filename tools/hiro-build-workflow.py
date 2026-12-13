@@ -81,6 +81,21 @@ PUBLISH_STEP = """\
 
 """
 
+MSC_STEP = """\
+      # Hiro fork: upstream builds with Apple's Metal Shader Converter iOS library on its own Mac
+      # but stopped tracking it in BCD 0.1.573. The exact pinned file (4.0 beta 2, iOS; Apple's
+      # agreement 2.B, app/Madeira/d3d12/NOTICE.txt) is in this repository's history; deps.sh
+      # below checks its SHA-256.
+      - name: Restore the Metal Shader Converter iOS library
+        run: |
+          set -euo pipefail
+          C=8a8cabebe5fdf159af0a4c69fcff85b3b1fc4e05
+          git cat-file -e "$C^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$C"
+          git show "$C:app/Madeira/d3d12/libmetalirconverter.dylib" > app/Madeira/d3d12/libmetalirconverter.dylib
+          shasum -a 256 app/Madeira/d3d12/libmetalirconverter.dylib
+
+"""
+
 # (upstream text, replacement): each must occur exactly once in the part it is applied to.
 HEAD_EDITS = [
     ("name: Build Madeira IPA (unsigned)\n", "name: Hiro build IPA\n"),
@@ -191,12 +206,14 @@ def generate(upstream):
             if name.startswith(prefix):
                 for old, new in edits:
                     text = replace_once(text, old, new, f"step {name!r}")
+        if name == "Locate Metal Shader Converter headers":
+            out.append(MSC_STEP)
         out.append(text)
         if name == "Package the BCD unsigned IPA":
             out.append(("\n" if not text.endswith("\n\n") else "") + PUBLISH_STEP)
         if not name and "actions/checkout@" in text and HOOK_STEPS not in out:
             out.append(("\n" if not text.endswith("\n\n") else "") + HOOK_STEPS)
-    for needed in ("Package the BCD unsigned IPA", *DROP_BY_NAME):
+    for needed in ("Package the BCD unsigned IPA", "Locate Metal Shader Converter headers", *DROP_BY_NAME):
         if needed not in names:
             raise SystemExit(f"hiro-build-workflow: upstream has no step {needed!r}: update the script")
     for prefix in STEP_EDITS:

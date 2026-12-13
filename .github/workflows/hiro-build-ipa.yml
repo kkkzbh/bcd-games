@@ -1457,6 +1457,18 @@ jobs:
           done
           ls -la
 
+      # Hiro fork: upstream builds with Apple's Metal Shader Converter iOS library on its own Mac
+      # but stopped tracking it in BCD 0.1.573. The exact pinned file (4.0 beta 2, iOS; Apple's
+      # agreement 2.B, app/Madeira/d3d12/NOTICE.txt) is in this repository's history; deps.sh
+      # below checks its SHA-256.
+      - name: Restore the Metal Shader Converter iOS library
+        run: |
+          set -euo pipefail
+          C=8a8cabebe5fdf159af0a4c69fcff85b3b1fc4e05
+          git cat-file -e "$C^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$C"
+          git show "$C:app/Madeira/d3d12/libmetalirconverter.dylib" > app/Madeira/d3d12/libmetalirconverter.dylib
+          shasum -a 256 app/Madeira/d3d12/libmetalirconverter.dylib
+
       # Metal Shader Converter, the way upstream ships it (owner's decision
       # 2026-10-07, replacing the msc-private draft release): the public headers
       # (Apache-2.0) are vendored in madeira-d3d12/third_party/metal-shader-converter
