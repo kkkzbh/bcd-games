@@ -117,6 +117,8 @@
 		D3C0DF02 /* BCDSaveBackups/GameSaveRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3C0DE12 /* GameSaveRules.swift */; };
 		D3C0DF03 /* BCDSaveBackups/GameSaveBackups.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3C0DE13 /* GameSaveBackups.swift */; };
 		D3C0DF04 /* BCDSaveBackups/GameSaveAuto.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3C0DE14 /* GameSaveAuto.swift */; };
+		4B1D0011 /* Hiro/HiroSyncCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B1D0001 /* HiroSyncCore.swift */; };
+		4B1D0012 /* Hiro/HiroSyncLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B1D0002 /* HiroSyncLive.swift */; };
 		D3C0DF05 /* BCDSaveBackups/BCDGamePageLiveSaves.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3C0DE15 /* BCDGamePageLiveSaves.swift */; };
 		D3C0DF06 /* BCDSaveBackups/GameSaveWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3C0DE16 /* GameSaveWork.swift */; };
 		D3C0DF07 /* BCDMidi/BCDGamePageLiveMidi.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3C0DE17 /* BCDGamePageLiveMidi.swift */; };
@@ -648,6 +650,8 @@
 		D3C0DE12 /* GameSaveRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSaveBackups/GameSaveRules.swift"; sourceTree = "<group>"; };
 		D3C0DE13 /* GameSaveBackups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSaveBackups/GameSaveBackups.swift"; sourceTree = "<group>"; };
 		D3C0DE14 /* GameSaveAuto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSaveBackups/GameSaveAuto.swift"; sourceTree = "<group>"; };
+		4B1D0001 /* HiroSyncCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hiro/HiroSyncCore.swift"; sourceTree = "<group>"; };
+		4B1D0002 /* HiroSyncLive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Hiro/HiroSyncLive.swift"; sourceTree = "<group>"; };
 		D3C0DE15 /* BCDGamePageLiveSaves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSaveBackups/BCDGamePageLiveSaves.swift"; sourceTree = "<group>"; };
 		D3C0DE16 /* GameSaveWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDSaveBackups/GameSaveWork.swift"; sourceTree = "<group>"; };
 		D3C0DE17 /* BCDGamePageLiveMidi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BCDMidi/BCDGamePageLiveMidi.swift"; sourceTree = "<group>"; };
@@ -1259,6 +1263,8 @@
 				D3C0DE12 /* GameSaveRules.swift */,
 				D3C0DE13 /* GameSaveBackups.swift */,
 				D3C0DE14 /* GameSaveAuto.swift */,
+				4B1D0001 /* HiroSyncCore.swift */,
+				4B1D0002 /* HiroSyncLive.swift */,
 				D3C0DE15 /* BCDGamePageLiveSaves.swift */,
 				D3C0DE16 /* GameSaveWork.swift */,
 				D3C0DE17 /* BCDGamePageLiveMidi.swift */,
@@ -1980,6 +1986,8 @@
 				D3C0DF02 /* BCDSaveBackups/GameSaveRules.swift in Sources */,
 				D3C0DF03 /* BCDSaveBackups/GameSaveBackups.swift in Sources */,
 				D3C0DF04 /* BCDSaveBackups/GameSaveAuto.swift in Sources */,
+				4B1D0011 /* Hiro/HiroSyncCore.swift in Sources */,
+				4B1D0012 /* Hiro/HiroSyncLive.swift in Sources */,
 				D3C0DF05 /* BCDSaveBackups/BCDGamePageLiveSaves.swift in Sources */,
 				D3C0DF06 /* BCDSaveBackups/GameSaveWork.swift in Sources */,
 				D3C0DF07 /* BCDMidi/BCDGamePageLiveMidi.swift in Sources */,

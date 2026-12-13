@@ -1575,6 +1575,8 @@ struct ContentView: View {
             if on { library.startingJIT = entry.id } else if library.startingJIT == entry.id { library.startingJIT = nil }
         }
         if AutoTune.holdPlayForVerdict(entry, spinner: spinner, then: { launchLibraryEntry(entry) }) { return }
+        // Hiro fork (2026-12-13): newer saves on the Hiro server come down first; both sides changed asks (Hiro/HiroSyncLive.swift).
+        if HiroSync.holdPlayForSaves(entry, spinner: spinner, then: { launchLibraryEntry(entry) }) { return }
         // A game on an external drive (Settings › Storage › External drives): when the drive is not open, its saved folder is
         // opened again without the picker; if the program is still out of reach, say so. Nothing here for any other game.
         if let drive = ExternalDrives.driveName(library: entry.relativePath) {

@@ -36,6 +36,7 @@ final class ShortcutRouter: ObservableObject {
     }
 
     func handle(_ url: URL) {
+        if HiroSync.handle(url) { return }   // Hiro fork (2026-12-13): bcd://hiro?server=...&token=... sets up save sync (Hiro/HiroSyncLive.swift)
         guard ["bcd", "madeira"].contains(url.scheme?.lowercased() ?? ""), url.host?.lowercased() == "play",
               let exe = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "exe" })?.value, !exe.isEmpty else { return }

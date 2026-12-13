@@ -1,3 +1,8 @@
+> **This is kkkzbh's fork of BCD, not the official BCD.** It adds save sync with Hiro, a self-hosted game server for one
+> home network (branch `hiro`, code in `app/Madeira/Hiro/`, see [docs/hiro/README.md](docs/hiro/README.md)).
+> Includes work from BCD by thebcd69 (https://github.com/thebcd69/bcd-games). The official BCD and its builds are at
+> https://github.com/thebcd69/bcd-games.
+
 <p align="center">
   <img src="assets/readme/icon.png" width="128" alt="BCD">
 </p>

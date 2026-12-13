@@ -64,6 +64,10 @@
 	     chunks are always checked against the manifest's SHA-1. Every other request keeps App Transport Security. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
+		<!-- Hiro fork (2026-12-13): the Hiro server on the home network or Tailscale over plain HTTP by host name
+		     (km6, *.local). IP addresses are outside ATS already. Every public host keeps ATS. -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 		<key>NSExceptionDomains</key>
 		<dict>
 			<key>dl.steam.clngaa.com</key>

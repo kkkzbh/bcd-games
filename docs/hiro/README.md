@@ -1,0 +1,72 @@
+# Hiro save sync (fork of BCD)
+
+Not part of the official BCD. Based on BCD by thebcd69 (https://github.com/thebcd69/bcd-games), GPL-3.0-only with the
+terms in `LICENSE-BCD.md`. All Hiro code is in `app/Madeira/Hiro/`; BCD's own files change by one line per hook, each
+marked `Hiro fork (2026-12-13)`.
+
+## Setting it up on the phone
+
+Open this link on the iPhone (Safari, Notes, a QR code):
+
+    bcd://hiro?server=http://100.119.38.105:7480&token=<token>&device=iphone&interval=3
+
+or edit `Files › BCD › Hiro › config.json`:
+
+```json
+{ "server": "http://100.119.38.105:7480", "token": "...", "device": "iphone", "intervalMinutes": 3 }
+```
+
+`/api/v1` is added to `server`. Plain HTTP works to an IP address (ATS does not apply to IP literals) and to a
+single-label or `.local` host name (`NSAllowsLocalNetworking`). A Tailscale MagicDNS name (`*.ts.net`) is a public-style
+name and needs HTTPS (Tailscale can issue the certificate: `tailscale cert`).
+
+## Which games
+
+- Installed by Hiro under `C:\Games\<id>\...` (drive_c/Games/<id>): the id is taken from the path.
+- Elsewhere: matched against `GET /games` by program file name and title.
+- Steam games: never (Steam Cloud syncs them). The Windows desktop: never.
+
+## When saves move
+
+| When | What |
+|---|---|
+| Play | `GET saves/latest`. Same version as last sync: start. Newer, and this device unchanged since last sync: download, back up this device's saves ("Before restore" in Save Backups), restore, start. Both changed: ask. Server unreachable: ask (start anyway / cancel). |
+| Every 3 minutes while a game runs | scan, push if the content hash changed |
+| BCD goes to the background | push inside a UIKit background task (about 30 s); a swipe-away always comes after this |
+| Game closes normally | push; the session is closed when the server has it |
+| Game ends in a Windows error | not pushed (same rule as BCD's own automatic backup) |
+| BCD starts / comes back | every session still marked open is pushed (swiped away, killed, or offline last time) |
+
+A push sends `base_version` = the version last synced. If the server has a newer one, it keeps ours as a conflict copy
+and answers 409; this device then stops pushing that game until the player picks a side (alert after the session, or at
+the next Play).
+
+## What is stored
+
+- `Documents/Hiro/config.json`: the server.
+- `Application Support/hiro-sync.json`: per game (BCD's key, the program's Windows path in lower case): Hiro id, version
+  and content hash at the last sync, conflict, open session, roots sent.
+- Save roots are BCD's own (`game-saves.json`, `GameSaveStore`): Hiro adds what a session changed and what a downloaded
+  zip holds, exactly as BCD's "Find where it saves" learns them, and sends them with `PUT /games/{id}/save-paths`.
+
+## Paths
+
+Zip entries and roots are relative to drive_c with `users/<name>/` written as `users/@user/` (Public is left alone). On
+restore `@user` becomes BCD's own Windows user (the first folder under drive_c/users that is not Public).
+
+## Hooks
+
+| File | Where | Line |
+|---|---|---|
+| Library.swift | LibraryModel.init | `HiroSync.appStarted()` |
+| Library.swift | LibraryModel.begin | `HiroSync.sessionBegan(entry, started: launchStarted)` |
+| Library.swift | LibraryModel.finish | `HiroSync.sessionEnded(activeEntry, started: launchStarted)` |
+| ContentView.swift | launchLibraryEntry | `if HiroSync.holdPlayForSaves(...) { return }` |
+| SavesAndShortcuts.swift | ShortcutRouter.handle | `if HiroSync.handle(url) { return }` |
+| Info.plist | NSAppTransportSecurity | `NSAllowsLocalNetworking` |
+| project.pbxproj | Madeira target | the two files |
+
+## Not done yet
+
+- Not compiled: written without a Mac. The first build will show whatever the compiler does not accept.
+- No settings screen (link or config.json only), no Hiro store page yet.

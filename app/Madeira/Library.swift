@@ -990,6 +990,7 @@ final class LibraryModel: ObservableObject {
         // madeira-bcd: a tuned session that never came back (AutoTune.swift); off, nothing.
         if AutoTune.enabled { AutoTune.recoverUnfinishedSession() }
         BCDSessionRecorder.appStarted()   // madeira-bcd: a session that never came back asks once whether to send its log; Send Log learns screenshots (BCDSessionRecorderLive.swift)
+        HiroSync.appStarted()   // Hiro fork (2026-12-13): save sync with the Hiro server; sessions that never came back are pushed now (Hiro/HiroSyncLive.swift)
     }
 
     /// madeira-bcd: games already in the library get Madeira's recommended settings
@@ -1418,6 +1419,7 @@ final class LibraryModel: ObservableObject {
         LibraryController.shared.configure(enabled: true, ownsInput: false)
         Self.sessionsThisRun += 1
         launchPresent = madeira_get_present_count(); launchStarted = Date(); launchSlow = false; launchVerySlow = false; launchLogs = entry.liveLogs
+        HiroSync.sessionBegan(entry, started: launchStarted)   // Hiro fork (2026-12-13): the session is marked open and its saves are checked every few minutes (Hiro/HiroSyncLive.swift)
         launchSurface = winios_surface_present_count()
         MetalBackedView.presentCountAtLaunch = launchPresent; laidOutAfterFirstPresent = false
         MetalBackedView.touchesSinceLaunch = 0   // round 625: the no-input hint counts this session's touches
@@ -2059,6 +2061,7 @@ final class LibraryModel: ObservableObject {
         if AutoTune.enabled { autoTuneSessionEnded() }
         // madeira-bcd (round 603): the session's times for "Find where it saves", and, with the game's switch on, its saves backed up (BCDSaveBackups/GameSaveAuto.swift).
         GameSaveAuto.sessionEnded(activeEntry, started: launchStarted)
+        HiroSync.sessionEnded(activeEntry, started: launchStarted)   // Hiro fork (2026-12-13): the session's saves go to the Hiro server (Hiro/HiroSyncLive.swift)
         var report = sawProcess ? exitReport() : nil
         // Night round 2026-11-11 (G3 S11): a library entry that is a setup or language tool and closed at once with 0 and no picture says so.
         if report == nil, sawProcess, !quitRequested, let entry = activeEntry, entry.desktop != true, !DockStartScreen.shared.active {
