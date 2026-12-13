@@ -44,7 +44,9 @@ enum HiroSync {
         let key = GameSaveAuto.key(entry)
         guard let id = HiroCatalog.gameID(key: key, title: entry.title, relativePath: entry.relativePath) else { return nil }
         let install = MainActor.assumeIsolated { GameSaveAuto.installFolder(entry) }
-        return HiroGameContext(key: key, gameID: id, title: entry.title, install: install)
+        // @game/ on the server: drive_c/Games/<id> for a game Hiro installed, else the game's own folder.
+        let hiroRoot = HiroPaths.gameID(relativePath: entry.relativePath) == id ? "Games/" + id : install
+        return HiroGameContext(key: key, gameID: id, title: entry.title, install: install, root: hiroRoot)
     }
 
     // MARK: Hooks

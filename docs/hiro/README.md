@@ -53,6 +53,9 @@ the next Play).
 
 Zip entries and roots are relative to drive_c with `users/<name>/` written as `users/@user/` (Public is left alone). On
 restore `@user` becomes BCD's own Windows user (the first folder under drive_c/users that is not Public).
+`@game/...` is the game's own folder: drive_c/Games/<id> for a game Hiro installed, else the folder BCD takes as the
+game's (`GameSaveAuto.installFolder`). Server save paths with a glob (`* ? [`) are skipped, as is `@game/` when the game
+has no folder of its own.
 
 ## Hooks
 

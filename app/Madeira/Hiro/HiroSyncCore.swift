@@ -66,6 +66,8 @@ struct HiroGameContext: Codable, Equatable {
     var gameID: String
     var title: String
     var install: String?    // the game's own folder from drive_c (GameSaveAuto.installFolder)
+    /// What the server's @game/ stands for here: drive_c/Games/<id> for a game Hiro installed, else `install`.
+    var root: String?
 }
 
 /// A session that was open: its start, so the next push can look for what it changed.
@@ -134,9 +136,19 @@ enum HiroStateStore {
 enum HiroPaths {
     static let userToken = "@user"
 
-    /// drive_c path as the server writes it: users/<anyone but Public>/... becomes users/@user/...
-    static func toServer(_ path: String) -> String {
+    static let gameToken = "@game"
+
+    private static func under(_ parts: [String], _ prefix: [String]) -> Bool {
+        parts.count > prefix.count && zip(prefix, parts).allSatisfy { $0.caseInsensitiveCompare($1) == .orderedSame }
+    }
+
+    /// drive_c path as the server writes it: users/<anyone but Public>/... becomes users/@user/..., and a path in the
+    /// game's own folder (`root`) becomes @game/...
+    static func toServer(_ path: String, root: String?) -> String {
         guard var parts = GameSaveRules.parts(path) else { return path }
+        if let root, let rootParts = GameSaveRules.parts(root), under(parts, rootParts) {
+            return ([gameToken] + parts[rootParts.count...]).joined(separator: "/")
+        }
         if parts.count >= 2, parts[0].caseInsensitiveCompare("users") == .orderedSame,
            parts[1].caseInsensitiveCompare("Public") != .orderedSame {
             parts[0] = "users"
@@ -145,13 +157,18 @@ enum HiroPaths {
         return parts.joined(separator: "/")
     }
 
-    /// A server path as this prefix spells it: users/@user/... becomes users/<BCD's Windows user>/...
-    static func toLocal(_ path: String, user: String) -> String {
-        guard var parts = GameSaveRules.parts(path) else { return path }
-        if parts.count >= 2, parts[0].caseInsensitiveCompare("users") == .orderedSame, parts[1] == userToken {
+    /// A server path as this prefix spells it: users/@user/... becomes users/<BCD's Windows user>/..., @game/... the
+    /// game's own folder. Nil when it cannot be placed here (@game without a folder, a glob, not a plain relative path).
+    static func toLocal(_ path: String, user: String, root: String?) -> String? {
+        guard !path.contains(where: { "*?[".contains($0) }), var parts = GameSaveRules.parts(path) else { return nil }
+        if parts[0] == gameToken {
+            guard let root, let rootParts = GameSaveRules.parts(root) else { return nil }
+            parts = rootParts + parts.dropFirst()
+        } else if parts.count >= 2, parts[0].caseInsensitiveCompare("users") == .orderedSame, parts[1] == userToken {
             parts[1] = user
         }
-        return parts.joined(separator: "/")
+        let joined = parts.joined(separator: "/")
+        return GameSaveRules.safeParts(joined) == nil ? nil : joined
     }
 
     /// The Windows user BCD's prefix uses (the first under drive_c/users that is not Public).
@@ -411,8 +428,8 @@ actor HiroSyncWorker {
         }
         let user = HiroPaths.localUser(drive: drive)
         let server = (HiroStateStore.get(context.key).serverRoots ?? []).compactMap { path -> GameSaveRoot? in
-            let local = HiroPaths.toLocal(path, user: user)
-            guard let parts = GameSaveRules.safeParts(local) else { return nil }
+            guard let local = HiroPaths.toLocal(path, user: user, root: context.root),
+                  let parts = GameSaveRules.safeParts(local) else { return nil }   // a glob or an unplaceable @game is skipped
             // A folder unless the disk has a file there (a root that does not exist yet is a folder: nothing to collect).
             var isFolder: ObjCBool = false
             let exists = FileManager.default.fileExists(atPath: GameSaveBackups.resolve(base: drive, parts: parts).path, isDirectory: &isFolder)
@@ -422,14 +439,14 @@ actor HiroSyncWorker {
     }
 
     /// The saves under `roots` as the server would hash them; with `zip`, also written there (server paths).
-    private func snapshot(_ roots: [GameSaveRoot], zip: URL?) throws -> (hash: String, count: Int) {
+    private func snapshot(_ roots: [GameSaveRoot], root: String?, zip: URL?) throws -> (hash: String, count: Int) {
         let files = GameSaveBackups.collect(roots: roots, drive: drive).files
         var items: [HiroHash.Item] = []
         let writer = try zip.map { try SaveZipWriter(url: $0) }
         for file in files {
             guard let parts = GameSaveRules.parts(file.path) else { continue }
             guard let data = try? Data(contentsOf: GameSaveBackups.resolve(base: drive, parts: parts)) else { continue }
-            let path = HiroPaths.toServer(file.path)
+            let path = HiroPaths.toServer(file.path, root: root)
             items.append(.init(path: path, size: Int64(data.count), sha256: HiroHash.sha256Hex(data)))
             try writer?.add(name: path, data: data)
         }
@@ -452,7 +469,7 @@ actor HiroSyncWorker {
         let zip = FileManager.default.temporaryDirectory.appendingPathComponent("hiro-up-\(UUID().uuidString).zip")
         defer { try? FileManager.default.removeItem(at: zip) }
         let snap: (hash: String, count: Int)
-        do { snap = try snapshot(roots, zip: zip) } catch { return .failed("zip: \(error.localizedDescription)") }
+        do { snap = try snapshot(roots, root: context.root, zip: zip) } catch { return .failed("zip: \(error.localizedDescription)") }
         guard snap.count > 0 else { return .nothingToSync }
         if snap.hash == state.hash && !force {
             await reportRoots(context, roots, config: config)
@@ -487,7 +504,7 @@ actor HiroSyncWorker {
 
     /// Tells the server where this game saves, when that changed since the last time.
     private func reportRoots(_ context: HiroGameContext, _ roots: [GameSaveRoot], config: HiroConfig) async {
-        let paths = Array(Set(roots.map { HiroPaths.toServer($0.path) })).sorted()
+        let paths = Array(Set(roots.map { HiroPaths.toServer($0.path, root: context.root) })).sorted()
         guard !paths.isEmpty, HiroStateStore.get(context.key).reportedRoots != paths else { return }
         do {
             try await HiroAPI(config: config).putSavePaths(context.gameID, paths)
@@ -509,7 +526,7 @@ actor HiroSyncWorker {
         guard let latest else { return .go("the server has no saves yet") }
         let state = HiroStateStore.get(context.key)
         if latest.version == state.version && state.conflictVersion == nil { return .go("already at version \(latest.version)") }
-        let local = (try? snapshot(roots(context, since: nil), zip: nil)) ?? (hash: "", count: 0)
+        let local = (try? snapshot(roots(context, since: nil), root: context.root, zip: nil)) ?? (hash: "", count: 0)
         if local.count > 0, let server = latest.contentHash, server == local.hash {
             HiroStateStore.update(context.key) { $0.gameID = context.gameID; $0.version = latest.version; $0.hash = local.hash; $0.conflictVersion = nil }
             return .go("this device already has version \(latest.version)")
@@ -568,7 +585,8 @@ actor HiroSyncWorker {
         var entries: [(local: [String], entry: SaveZipReader.Entry)] = []
         var refused = 0
         for entry in zip.entries where !entry.name.hasSuffix("/") && entry.name != GameSaveBackups.manifestName {
-            guard let parts = GameSaveRules.safeParts(HiroPaths.toLocal(entry.name, user: user)) else { refused += 1; continue }
+            guard let local = HiroPaths.toLocal(entry.name, user: user, root: context.root),
+                  let parts = GameSaveRules.safeParts(local) else { refused += 1; continue }
             entries.append((parts, entry))
         }
         // What the zip holds becomes roots of the game, so the next push sends the same files.
@@ -592,7 +610,7 @@ actor HiroSyncWorker {
         }
         let merged = GameSaveRules.merge(GameSaveStore.record(context.key).roots, learned)
         GameSaveStore.update(context.key) { $0.roots = merged }
-        let now = (try? snapshot(roots(context, since: nil), zip: nil))?.hash
+        let now = (try? snapshot(roots(context, since: nil), root: context.root, zip: nil))?.hash
         HiroStateStore.update(context.key) {
             $0.gameID = context.gameID; $0.version = latest.version; $0.hash = now; $0.conflictVersion = nil
         }
