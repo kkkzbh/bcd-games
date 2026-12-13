@@ -8,9 +8,10 @@
 The fork keeps build-ipa.yml byte for byte as upstream ships it, so merging upstream never
 conflicts there. This script derives the fork's build from it:
   - runs in kkkzbh/bcd-games on a push to hiro, on GitHub's macOS 26 runner (newest Xcode there);
-  - leaves out upstream's host tests (steps named "Check ..." that only run tests/host/ scripts):
-    they test BCD's own code, upstream runs them, and some need files the public repository
-    does not have; steps that patch or check the built app stay;
+  - leaves out upstream's host tests (steps named "Check ..." that only run tests/host/ scripts,
+    and tests/host/ command lines in the other steps): they test BCD's own code, upstream runs
+    them, and many need files the public repository does not have (docs/); every step that
+    patches, builds or checks the built app stays;
   - checks the Hiro hooks and that this file is current;
   - versions every build 0.1.<build>.<run> and publishes a GitHub release with BCD-Hiro.ipa and
     the SideStore source instead of the owner's private OTA signing.
@@ -37,8 +38,11 @@ HEADER = """\
 """
 
 STEP_INDENT = "      - "
-TEST_LINE = re.compile(r"^(python3|bash|sh)\s+(-\S+\s+)*tests/host/\S+")
+TEST_LINE = re.compile(r"^(\w+=\S+\s+)*(python3|bash|sh)\s+(-\S+\s+)*tests/host/\S+")
 HARMLESS_LINE = re.compile(r"^(set -[euxo]+( pipefail)?|echo\b)")
+# A whole command line that only runs a host test: dropped from the steps that stay (a step that
+# tests, then patches, keeps its patch). A test inside an if, a pipe or a && chain stays.
+TEST_STATEMENT = re.compile(r"^ {10,}(python3|bash|sh)\s+(-\S+\s+)*tests/host/[\w./-]+(\s+--?[\w-]+(=[\w./-]+)?)*\s*$")
 
 DROP_BY_NAME = {
     "Sign for OTA install (private bucket)",          # the owner's private signing; the fork publishes a release
@@ -170,14 +174,19 @@ def generate(upstream):
     head, blocks, tail = split_steps(upstream)
     for old, new in HEAD_EDITS:
         head = replace_once(head, old, new, "the workflow head")
-    out, dropped, names = [], 0, set()
+    out, dropped, names, tests_out = [], 0, set(), 0
     for block in blocks:
         name = step_name(block)
         names.add(name)
         if name in DROP_BY_NAME or is_host_test(block):
             dropped += 1
             continue
-        text = "".join(block)
+        kept = [l for l in block if not TEST_STATEMENT.match(l.rstrip("\n"))]
+        tests_out += len(block) - len(kept)
+        if len(kept) != len(block) and not [l for l in step_run(kept) if l and not l.startswith("#")]:
+            dropped += 1   # nothing but tests was in it
+            continue
+        text = "".join(kept)
         for prefix, edits in STEP_EDITS.items():
             if name.startswith(prefix):
                 for old, new in edits:
@@ -195,14 +204,14 @@ def generate(upstream):
             raise SystemExit(f"hiro-build-workflow: upstream has no step starting {prefix!r}: update the script")
     if HOOK_STEPS not in out:
         raise SystemExit("hiro-build-workflow: no checkout step to put the Hiro checks after")
-    return HEADER + head + "".join(out) + tail, dropped, len(blocks)
+    return HEADER + head + "".join(out) + tail, dropped, len(blocks), tests_out
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--check", action="store_true")
     a = p.parse_args()
-    text, dropped, total = generate(SOURCE.read_text())
+    text, dropped, total, tests_out = generate(SOURCE.read_text())
     if a.check:
         if not TARGET.is_file() or TARGET.read_text() != text:
             print(f"::error::{TARGET.name} is not generated from the current build-ipa.yml: run tools/hiro-build-workflow.py")
@@ -210,7 +219,7 @@ def main():
         print(f"{TARGET.name} is current")
         return
     TARGET.write_text(text)
-    print(f"wrote {TARGET.relative_to(ROOT)}: {total - dropped} of {total} upstream steps ({dropped} host tests and private steps left out)")
+    print(f"wrote {TARGET.relative_to(ROOT)}: {total - dropped} of {total} upstream steps ({dropped} host tests and private steps left out), {tests_out} host test lines left out of the rest")
 
 
 if __name__ == "__main__":

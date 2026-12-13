@@ -510,7 +510,6 @@ jobs:
       # cache keys (wine revision) do not change. MADEIRA_GUEST_LOG=all|0.
       - name: Patch wine with the game text-log mirror
         run: |
-          python3 tests/host/check-guest-log.py
           python3 tools/patch-wine-guest-log.py wine/dlls/ntdll/unix/file.c
 
       # madeira-bcd: the mirror keeps no line for the log-level tag "[DISPLAY]" alone. Rockstar's launcher.log
@@ -518,7 +517,6 @@ jobs:
       # and the launcher's own error never reached the session log (19 of 20 GTA V / RDR2 logs, 2026-10-20).
       - name: Patch wine text-log mirror to ignore the [DISPLAY] log level
         run: |
-          python3 tests/host/check-guest-log-tag.py
           python3 tools/patch-wine-guest-log-tag.py wine/dlls/ntdll/unix/file.c
 
       # madeira-bcd: RockstarService.exe's own text writes (any file name, every line, 60 lines of their own) in the
@@ -526,7 +524,6 @@ jobs:
       # Rockstar Games Library Service") nothing the service itself wrote reached the log. Logging only.
       - name: Patch wine text-log mirror to mirror the Rockstar service's own files
         run: |
-          python3 tests/host/check-guest-log-service.py
           python3 tools/patch-wine-guest-log-service.py wine/dlls/ntdll/unix/file.c
 
       # madeira-bcd: a Ren'Py game's own error files (traceback.txt, log.txt, errors.txt, stderr.txt) in the session log as
@@ -534,7 +531,6 @@ jobs:
       # right after pyexpat.pyd and nothing in the log says why; the reason can only be in those files. Logging only.
       - name: Patch wine text-log mirror to mirror a Ren'Py game's error files
         run: |
-          python3 tests/host/check-guest-log-renpy.py
           python3 tools/patch-wine-guest-log-renpy.py wine/dlls/ntdll/unix/file.c
 
       # madeira-bcd (round 624, Blasphemous JPZBGJ): the managed stack trace under an exception line ("  at Foo.Bar () ...", Unity's
@@ -542,7 +538,6 @@ jobs:
       # The base mirror is already in the wine mirror's source, so this is a patch of its own. Logging only.
       - name: Patch wine text-log mirror to keep the stack trace under an exception line
         run: |
-          python3 tests/host/check-guest-log-trace.py
           python3 tools/patch-wine-guest-log-trace.py wine/dlls/ntdll/unix/file.c
 
       # madeira-bcd (round 630, agent R): a launcher's own log names the player's accounts (Rockstar's launcher.log: "Steam user:",
@@ -550,7 +545,6 @@ jobs:
       # name, so an uploaded log never holds it. Logging only.
       - name: Patch wine text-log mirror to drop account names
         run: |
-          python3 tests/host/check-guest-log-redact.py
           python3 tools/patch-wine-guest-log-redact.py wine/dlls/ntdll/unix/file.c
 
       # madeira-bcd (build 632, upstream Madeira 0.2.0 / Wine fork commit ac5faff18, its redaction half; the [DISPLAY] half is the tag patch above):
@@ -559,7 +553,6 @@ jobs:
       # holds one today. A script, not a fork commit: the commit rewrites the text the tag, service and account-name scripts anchor on.
       - name: Patch wine text-log mirror to hide sign-in values
         run: |
-          python3 tests/host/check-guest-log-secrets.py
           python3 tools/patch-wine-guest-log-secrets.py wine/dlls/ntdll/unix/file.c
 
       # madeira-bcd (round 660, M032): the mirror remembers its last 16 lines (an alternating exception / stack-line pair was printed for ever:
@@ -567,7 +560,6 @@ jobs:
       # console.txt as a log. Applied last to the mirror: the scripts above anchor on the lines it rewrites. Logging only.
       - name: Patch wine text-log mirror with a ring of 16 lines
         run: |
-          python3 tests/host/check-guest-log-ring.py
           python3 tools/patch-wine-guest-log-ring.py wine/dlls/ntdll/unix/file.c
 
       # [file-trace]: every guest open / attribute query with its status when
@@ -581,7 +573,6 @@ jobs:
       # line only for a window with 200 component lookups or more, 60 lines a session; log only; env MADEIRA_FILE_CENSUS = 0 off.
       - name: Patch wine with the file-lookup census
         run: |
-          python3 tests/host/check-wine-file-census.py
           python3 tools/patch-wine-file-census.py wine/dlls/ntdll/unix/file.c
 
       # A file opened as \??\GLOBALROOT\??\C:\... (or \DosDevices\GLOBALROOT\??\C:\...) failed with "path not found"; the DOS path
@@ -589,19 +580,16 @@ jobs:
       # Based on thebcd69/bcd-games#16 by le0-VV.
       - name: Check and patch GLOBALROOT DOS paths
         run: |
-          python3 tests/host/check-globalroot.py
           python3 tools/patch-wine-globalroot.py wine/dlls/ntdll/unix/file.c
 
       # Round 707 (M3 S2; DOOM 3: BFG Edition 705H3D): glIsSync(0) and glDeleteSync(0) on BCD's OpenGL no longer read through NULL in
       # opengl32's unix side (get_unix_sync); only gl-backend = zink / gles sessions reach it.
       - name: Check and patch opengl32's NULL sync
         run: |
-          python3 tests/host/check-gl-null-sync.py
           python3 tools/patch-wine-gl-null-sync.py wine
 
       - name: Check and patch opt-in app-local DLL reads
         run: |
-          python3 tests/host/check-app-local-dll.py
           python3 tools/patch-wine-app-local-dll.py wine/dlls/ntdll/unix/file.c
 
       # madeira-bcd: GetFileSizeEx and the other size/index/end-of-file queries from one
@@ -614,7 +602,6 @@ jobs:
       # os.uname(), which Python for Windows lacks. Exactly that one file is reported as not found to Windows programs.
       - name: Patch wine to hide the host's version file from Windows programs
         run: |
-          python3 tests/host/check-hide-host-version-plist.py
           python3 tools/patch-wine-hide-host-version-plist.py wine/dlls/ntdll/unix/file.c
 
       # madeira-bcd (night round 2026-11-11, Spec Ops: The Line 0TF6NN, A2 S4): [dir-slow] / [dir-storm] say which directory a process spends its time
@@ -622,7 +609,6 @@ jobs:
       # Log only; env MADEIRA_DIR_STORM = 0 turns it off.
       - name: Patch wine with the directory-listing census
         run: |
-          python3 tests/host/check-wine-dir-storm.py
           python3 tools/patch-wine-dir-storm.py wine/dlls/ntdll/unix/file.c
 
       # madeira-bcd (engine review 2026-11-18): get_file_info and fd_get_file_info read two extended attributes of one file and listed the
@@ -631,7 +617,6 @@ jobs:
       # once per name again.
       - name: Patch wine to list a file's extended attributes once
         run: |
-          python3 tests/host/check-file-xattr-one-list.py
           python3 tools/patch-wine-file-xattr-one-list.py wine/dlls/ntdll/unix/file.c
 
       # [dns]: every guest getaddrinfo by name, and MADEIRA_DNS_TIMEOUT_MS to
@@ -645,7 +630,6 @@ jobs:
       # On by default from build 674 (the owner's test on 673; env.MADEIRA_DNS_REFUSE_CRASH = 0 turns it off); every other name is looked up as before.
       - name: Patch wine so the DNS wrapper refuses Valve's crash upload host (on by default)
         run: |
-          python3 tests/host/check-wine-dns-refuse-crash.py
           python3 tools/patch-wine-dns-refuse-crash.py wine/dlls/ws2_32/unixlib.c
 
       # madeira-bcd: D3DXCreateVolumeTextureFromResourceExA/W were stubs that aborted the program
@@ -658,7 +642,6 @@ jobs:
       # The i386 farm builds it; the arm64ec copies stay the shipped ones.
       - name: Patch wine xaudio2 engine callbacks (opt-in)
         run: |
-          python3 tests/host/check-xaudio2-callbacks.py
           python3 tools/patch-wine-xaudio2-callbacks.py wine
 
       # madeira-bcd (round 630, S.T.A.L.K.E.R. RVFPNE): Wine's HLSL compiler (vkd3d-shader) reads `point` as a name unless white
@@ -666,7 +649,6 @@ jobs:
       # syntax error. Sources that compile today tokenise the same. The i386 farm builds it (flex regenerates the lexer).
       - name: Patch wine vkd3d-shader to read point as a name
         run: |
-          python3 tests/host/check-vkd3d-point-ident.py
           python3 tools/patch-wine-vkd3d-point-ident.py wine
 
       # madeira-bcd (night round 2026-11-11, S.T.A.L.K.E.R. Clear Sky N8E3WW): a register reservation that names a shader target,
@@ -674,7 +656,6 @@ jobs:
       # a compile error ("Reservation shader target ps"). Sources that compile today are unchanged.
       - name: Patch wine vkd3d-shader to honour register(ps, c0)
         run: |
-          python3 tests/host/check-vkd3d-register-target.py
           python3 tools/patch-wine-vkd3d-register-target.py wine
 
       # madeira-bcd (night round 2026-11-11, S.T.A.L.K.E.R. Clear Sky, G11 S2): `line`, `lineadj`, `triangle`, `triangleadj`, `linear` and
@@ -682,7 +663,6 @@ jobs:
       # use them as names and each was a syntax error. Sources that compile today tokenise the same. The i386 farm builds the lexer.
       - name: Patch wine vkd3d-shader to read more HLSL keywords as names
         run: |
-          python3 tests/host/check-vkd3d-keyword-names.py
           python3 tools/patch-wine-vkd3d-keyword-names.py wine
 
       # madeira-bcd (night round 2026-11-11, BioShock 01NGQE / FDVGYM, G2 S1): D3DX10CompileFromMemory, D3DX11CompileFromMemory and
@@ -691,7 +671,6 @@ jobs:
       # The i386 farm (and the arm64ec d3dx10_43 / d3dx11_43 the extra-DLL step builds) get it.
       - name: Patch wine d3dx10/d3dx11 compile functions to write pHResult
         run: |
-          python3 tests/host/check-wine-d3dx-hresult.py
           python3 tools/patch-wine-d3dx-hresult.py wine
 
       # madeira-bcd (night round 2026-11-11, BioShock 01NGQE / FDVGYM, G2 S1 (d)): D3DCompile2 names a failed run-time HLSL compile in the
@@ -699,7 +678,6 @@ jobs:
       # (3 a process). Log only; the caller's blobs and results are untouched. The i386 farm builds it.
       - name: Patch wine d3dcompile with a failed-compile diagnostic
         run: |
-          python3 tests/host/check-wine-d3dcompile-diag.py
           python3 tools/patch-wine-d3dcompile-diag.py wine
 
       # madeira-bcd (night round 2026-11-11, S.T.A.L.K.E.R. Clear Sky, G11 S3): env.MADEIRA_HLSL_FAIL_DUMP = 1 (a game's row sets it) writes the
@@ -707,9 +685,7 @@ jobs:
       # unsupported construct is found in one device round instead of one per round. Off by default; the i386 farm builds it.
       - name: Patch wine vkd3d-utils to dump a refused shader (opt-in)
         run: |
-          python3 tests/host/check-vkd3d-hlsl-fail-dump.py
           python3 tools/patch-wine-vkd3d-hlsl-fail-dump.py wine
-          python3 tests/host/check-vkd3d-sm1-texld.py
           python3 tools/patch-wine-vkd3d-sm1-texld.py wine
           python3 tools/patch-wine-vkd3d-half-arithmetic.py wine
 
@@ -719,7 +695,6 @@ jobs:
       # sun shafts). Off by default and below Shader Model 4 only; a source that compiled before is byte for byte the same. The i386 farm builds it.
       - name: Patch wine vkd3d-shader to write a loop it cannot unroll as guarded copies (opt-in)
         run: |
-          python3 tests/host/check-vkd3d-loop-fallback.py
           python3 tools/patch-wine-vkd3d-loop-fallback.py wine
 
       # madeira-bcd: [rpc-np] names the status of a failed RPC named-pipe read (Steam's CEG service
@@ -727,7 +702,6 @@ jobs:
       - name: Patch wine rpcrt4 named-pipe diagnostics
         run: |
           python3 tools/patch-wine-rpc-np-diag.py wine
-          python3 tests/host/check-rpc-assoc-rebind.py
           python3 tools/patch-wine-rpc-assoc-rebind.py wine
 
       # madeira-bcd: [msgbox-origin] / [pf-xmmi64] name the CPU check Burnout Paradise fails ("CPU Error ...
@@ -779,7 +753,6 @@ jobs:
       # Logging only; the line that triggers it is the PE ntdll's own "[exc] ml812 OutputDebugStringA" line.
       - name: Patch wine with the 64-bit [steam-api] hook
         run: |
-          python3 tests/host/check-steam-api-diag.py
           python3 tools/patch-ntdll-unix-dbg-write-hook.py wine/dlls/ntdll/unix/debug.c
 
       - name: Patch wine with fault-safe waiter diagnostics
@@ -791,7 +764,6 @@ jobs:
       # (Horizon Zero Dawn's "Error" stop, build 479). Unset, nothing changes.
       - name: Patch wine with the opt-in safe orphan-lock reaper
         run: |
-          python3 tests/host/check-lock-orphan.py
           python3 tools/patch-wine-lock-orphan.py wine/dlls/ntdll/unix/sync.c
 
       # madeira-bcd (round 660, M030/M141; owner decision 2026-11-15): stamped becomes the default orphan-lock mode from build 663; GTA V,
@@ -799,14 +771,12 @@ jobs:
       # as it was; stamped and 0 as before.
       - name: Patch wine with the stamped orphan-lock mode as the default
         run: |
-          python3 tests/host/check-lock-orphan-default.py
           python3 tools/patch-wine-lock-orphan-default.py wine/dlls/ntdll/unix/sync.c
 
       # madeira-bcd (round 630, A2 S2): the monitor and the reaper read lock words through the fault-safe reader; msync() accepts the
       # PROT_NONE page of a dead 32-bit program's released window, and the plain read ended the app (the Steam client 9PB1B5).
       - name: Patch wine with the fault-safe orphan-lock reads
         run: |
-          python3 tests/host/check-orphan-safe-read.py
           python3 tools/patch-wine-orphan-safe-read.py wine/dlls/ntdll/unix/sync.c
 
       # madeira-bcd: bcd.cfg yield-mode (opt-in): the yield primitive behind
@@ -846,7 +816,6 @@ jobs:
       # old and new, with a waiter that leaves at the first step where its entry reads as woken.
       - name: Patch wine so a waker unlinks a waiter before it marks it woken (32-bit ntdll)
         run: |
-          python3 tests/host/check-woa-wake-order.py
           python3 tools/patch-wine-woa-wake-order.py wine/dlls/ntdll/sync.c
 
       # bcd.cfg avail-phys = 1 (opt-in): GlobalMemoryStatusEx's available
@@ -855,17 +824,14 @@ jobs:
       # app. Patches wine/dlls/ntdll/unix/system.c; off, nothing changes.
       - name: Patch wine with the opt-in available memory
         run: |
-          python3 tests/host/check-avail-phys.py
           python3 tools/patch-wine-avail-phys.py wine/dlls/ntdll/unix/system.c
 
       - name: Preserve the IOKit property string terminator (Playport 0041)
         run: |
-          python3 tests/host/check-iokit-string.py
           python3 tools/patch-wine-iokit-string.py wine/dlls/ntdll/unix/system.c
 
       - name: Return STATUS_NOT_IMPLEMENTED from iOS battery status probe
         run: |
-          python3 tests/host/check-wine-battery-ios.py
           python3 tools/patch-wine-battery-ios.py wine/dlls/ntdll/unix/system.c
 
       # madeira-bcd (Vulkan for 32-bit programs, build 660; docs/VULKAN.md "32-bit programlar"): the same `vulkan = moltenvk` key for an i386 game
@@ -878,7 +844,6 @@ jobs:
       # window against a stand-in Vulkan library with MoltenVK's memory model. Nothing of it runs for a 64-bit caller or without the key.
       - name: Check and patch Vulkan for 32-bit programs
         run: |
-          python3 tests/host/check-vulkan-wow64.py --require-wine
           python3 tools/patch-wine-vulkan-wow64.py
           grep -q wine_vk_client_ptr wine/dlls/winevulkan/vulkan_thunks.c
           grep -q host_alloc wine/dlls/win32u/vulkan.c
@@ -954,21 +919,18 @@ jobs:
       # (tests/host/check-wineserver-async-cancel.py runs the real async.c on the host).
       - name: Patch the wineserver's cancel_process_async (keep the async alive while it is cancelled)
         run: |
-          python3 tests/host/check-wineserver-async-cancel.py
           python3 tools/patch-wineserver-async-cancel.py wine
 
       # madeira-bcd (round 624, agent C S10; MGS Ground Zeroes): the wineserver names each new process and a refused
       # init_process_done ([srv-proc], 64 lines each); the refusal itself is unchanged.
       - name: Patch the wineserver's process log
         run: |
-          python3 tests/host/check-wineserver-proc-log.py
           python3 tools/patch-wineserver-proc-log.py wine
 
       # madeira-bcd (night round 2026-11-11, Horizon Zero Dawn ASEXZ5, A1 S4): env.MADEIRA_OBJ_TRACE = 1 makes the wineserver name every named object a
       # process failed to open ([obj-open-fail], 200 a session): "SteamAPI_Init() failed; create pipe failed." names no object. Log only, off by default.
       - name: Patch the wineserver's failed named-object opens (log)
         run: |
-          python3 tests/host/check-wineserver-object-open-trace.py
           python3 tools/patch-wineserver-object-open-trace.py wine
 
       # The SoundFont is a third party's file (TimGM6mb, GPL-2.0, app/Madeira/soundfont/NOTICE-TimGM6mb.txt): downloaded and
@@ -1045,7 +1007,6 @@ jobs:
       # other two scripts that change win32u/vulkan.c, the block compiled on the host, the wiring.
       - name: Check and patch Wine's win32u Vulkan present (frame ring)
         run: |
-          python3 tests/host/check-vk-present-ring.py --require-wine
           python3 tools/patch-wine-vulkan-frame-ring.py
           grep -q "madeira-bcd frame ring (Vulkan)" wine/dlls/win32u/vulkan.c
 
@@ -1055,7 +1016,6 @@ jobs:
       # win32u/vulkan.c, and the pacing timed on the runner.
       - name: Check and patch Wine's win32u Vulkan present (frame-rate limit)
         run: |
-          python3 tests/host/check-vk-fps-cap.py --require-wine
           python3 tools/patch-wine-vulkan-fps-cap.py
           grep -q "madeira-bcd fps cap (Vulkan)" wine/dlls/win32u/vulkan.c
 
@@ -1064,7 +1024,6 @@ jobs:
       # the host and the launcher ended with c0000026. A name of 32 characters or fewer is copied as before.
       - name: Patch Wine's win32u NtGdiEnumFonts (a face name that does not fit)
         run: |
-          python3 tests/host/check-wine-enumfonts-facename.py
           python3 tools/patch-wine-enumfonts-facename.py wine
           grep -q "madeira-bcd: NtGdiEnumFonts face name" wine/dlls/win32u/font.c
 
@@ -1335,7 +1294,6 @@ jobs:
         if: env.MINGW_OK == '1'
         continue-on-error: true
         run: |
-          python3 tests/host/check-turing-exec-recheck.py
           bash tools/build-xtajit64.sh
 
       - name: Save FEX ARM64EC build
@@ -1479,7 +1437,6 @@ jobs:
       - name: Use public Metal atomics when the compiler needs them (Xcode 27)
         run: |
           python3 tools/patch-dxmt-metal-atomics.py --if-needed
-          python3 tests/host/check-dxmt-metal-atomics.py --require-metal
 
       # build/dxmt-ios/shader-headers/ is gitignored and nothing generated it,
       # so airconv_context.cpp could not find air_msad.h / air_samplepos.h.
@@ -1529,48 +1486,37 @@ jobs:
           # env.MADEIRA_DOCK_KEEP_ALIVE = <exe>;<exe>: hold the session while a self-updating launcher restarts
           python3 tools/patch-dock-keep-alive.py madeira-dock/src/launch.c || echo "::warning::Dock keep-alive patch not applied"
           # night round 2026-11-11 (X2 S2; Control G2CRAR): env.MADEIRA_DOCK_KEEP_ALIVE = * holds the session while a program of the game's install folder runs
-          python3 tests/host/check-dock-keep-alive-tree.py
           python3 tools/patch-dock-keep-alive-tree.py madeira-dock/src/launch.c || echo "::warning::Dock keep-alive tree patch not applied"
           # round 624 (Steam 113): the published values read back while the game starts; env.MADEIRA_DOCK_PUMP_MS / _REASSERT experiments
           python3 tools/patch-dock-steam-readback.py madeira-dock/src/launch.c || echo "::warning::Dock Steam readback patch not applied"
           # night round 2026-11-11 (X2 S1 + S4b; K7QKB6, 25C9NT, 9HEY99, NR2WGS, KQMTVT): the discovery entries are mirrored into the 32-bit registry view (HKCU
           # Software\Wow6432Node when the prefix has it) and steam_api's five calls are replayed and reported; env.MADEIRA_DOCK_STEAM_VIEWS = 0 skips the mirror
-          python3 tests/host/check-dock-steam-views.py
           python3 tools/patch-dock-steam-views.py madeira-dock/src/launch.c || echo "::warning::Dock steam views patch not applied"
           # round 630 (444TS8): a late sign-in gets 45 s for the licence list (at most 180 s); env.MADEIRA_DOCK_LICENCE_WAIT = 0: 90 s as before
-          python3 tests/host/check-dock-licence-wait.py
           python3 tools/patch-dock-licence-wait.py madeira-dock/src/session.c || echo "::warning::Dock licence-wait patch not applied"
           # round 632 (madeira-dock cf11b7c; 1,939 BCD Dock sessions waited a fixed 5.0 s): ownership is asked 500 ms after the sign-in; before the old 5 s only a yes
           # counts, so nothing fails earlier than it did; env.MADEIRA_DOCK_LICENCE_WAIT_MS = 5000 gives the old timing
-          python3 tests/host/check-dock-licence-ask.py
           python3 tools/patch-dock-licence-ask.py madeira-dock/src/session.c || echo "::warning::Dock licence-ask patch not applied"
           # round 630 (N14Q6D): the two silent install-folder failures (host result 41) report which check failed; log only
-          python3 tests/host/check-dock-install-dir-events.py
           python3 tools/patch-dock-install-dir-events.py madeira-dock/src/launch.c || echo "::warning::Dock install-folder events patch not applied"
           # round 630 (BN3SXW): the Steam client entries step (42) says which part failed; a failed open is tried once more after 1 s
-          python3 tests/host/check-dock-registry-events.py
           python3 tools/patch-dock-registry-events.py madeira-dock/src/launch.c || echo "::warning::Dock registry events patch not applied"
           # night round 2026-11-11 (ZB8E97, RAC3KD, GNWWRT, GWX5H2, DP9TVR: launch-registry-step=2, error 2 after the retry): a missing Steam client key is
           # created instead of ending the start in 42, and a start that still fails says which keys the host sees; env.MADEIRA_DOCK_REGISTRY_CREATE = 0 keeps the failure
-          python3 tests/host/check-dock-registry-create.py
           python3 tools/patch-dock-registry-create.py madeira-dock/src/launch.c || echo "::warning::Dock registry create patch not applied"
           # round 632 (Madeira #519; BCD logs: 24 sessions of 12 Steam games, ceg-result=55, and FRKBN1, ceg-request=0): Valve's CEG step in a
           # Dock session. The registered Steam Client Service is started before the request (env.MADEIRA_DOCK_CEG_SERVICE_START = 0 skips it), a request that
           # failed with 55 is asked again (3 times), and an OK with no job on a first request is "already prepared" (replaces round 630's keyed zero-jobs experiment)
-          python3 tests/host/check-dock-ceg-prepare.py
           python3 tools/patch-dock-ceg-service-start.py madeira-dock/src/scm.c || echo "::warning::Dock CEG service start patch not applied"
           # night round 2026-11-11 (G2 S3; R0GHX7, HJZJ1P, 7XG9VK, WFRZ8A): the service is looked at once more after its settle and started again when it died
-          python3 tests/host/check-dock-ceg-service-restart.py
           python3 tools/patch-dock-ceg-service-restart.py madeira-dock/src/scm.c || echo "::warning::Dock CEG service restart patch not applied"
           # round 714 (F1 S3; CEG class A: 066P0C, CSP7E6, CT98X6, NS4R70, EYCX54, PKTC7C): a service start of -1 in a manager this host started gets one
           # fresh services.exe and one more start (env.MADEIRA_DOCK_CEG_SCM_RESTART = 0 skips it)
-          python3 tests/host/check-dock-ceg-scm-restart.py
           python3 tools/patch-dock-ceg-scm-restart.py madeira-dock/src/scm.c || echo "::warning::Dock CEG services.exe restart patch not applied"
           python3 tools/patch-dock-ceg-retry.py madeira-dock/src/launch.c || echo "::warning::Dock CEG retry patch not applied"
           python3 tools/patch-dock-ceg-already-prepared.py madeira-dock/src/launch.c madeira-dock/src/validation.c || echo "::warning::Dock CEG already-prepared patch not applied"
           # 2026-11-20 (a Discord request: Steam launch options): a Steam game's Launch arguments go to Valve's LaunchApp as its user arguments
           # (MADEIRA_STEAM_HOST_ARGUMENTS, set by the app only when the game has some; none: "" as before)
-          python3 tests/host/check-dock-user-args.py
           python3 tools/patch-dock-user-args.py madeira-dock/src/launch.c || echo "::warning::Dock user arguments patch not applied"
           bash build/madeira-dock/build.sh
 
@@ -2005,7 +1951,6 @@ jobs:
       # patch-wine-*, so the farm's cache key (which hashes it) rebuilds the farm once.
       - name: Patch wine for the opt-in x64 machine answer (i386 farm only)
         run: |
-          python3 tests/host/check-x64-machine.py
           python3 tools/patch-wine-x64-machine.py wine
 
       # madeira-bcd (round 624, agent A S13: osu! SV6C4C, Deadpool, Diablo II): [veh] add, which of a 32-bit program's own modules
@@ -2015,7 +1960,6 @@ jobs:
       # ntdll/kernelbase byte for byte with them.
       - name: Patch wine with the exception-handler registration log (i386 farm only)
         run: |
-          python3 tests/host/check-veh-add-log.py
           python3 tools/patch-wine-veh-add-log.py wine
 
       # madeira-bcd (build 660; Wine commit da00e5f5cc9 by Paul Gofman, in Wine since 11.6): the exception dispatcher of the 32-bit ntdll reads
@@ -2026,7 +1970,6 @@ jobs:
       # old order. The check runs the real functions, old and new, over 3,343 scripts of handlers that add and remove handlers.
       - name: Patch wine so the exception dispatcher reads the next handler under the lock (i386 farm only)
         run: |
-          python3 tests/host/check-veh-next-handler.py
           python3 tools/patch-wine-veh-next-handler.py wine
 
       # madeira-bcd (round 624, agent E2 S13: Guacamelee Gold 0P65SX, Hitman: Contracts KBBQJK, Guacamelee STCE DDFJM7/DNWRXA):
@@ -2035,7 +1978,6 @@ jobs:
       # shared by the arm64ec msvcr* builds of tools/build-wine-extra-dlls.sh.
       - name: Patch wine with the msvcrt init diagnostics (i386 farm only)
         run: |
-          python3 tests/host/check-msvcrt-initdiag.py
           python3 tools/patch-wine-msvcrt-initdiag.py wine
 
       # madeira-bcd (build 632, upstream Madeira 0.2.0 / Wine fork commit e7685ffad; Terraria crashed right after making a character):
@@ -2045,7 +1987,6 @@ jobs:
       # ntdll-xsec.dll builds first compare an unpatched ntdll with it byte for byte (the added lines would move an assert() line number).
       - name: Patch wine with the executable-heap flush (i386 farm only)
         run: |
-          python3 tests/host/check-heap-exec-flush.py
           python3 tools/patch-wine-heap-exec-flush.py wine/dlls/ntdll/heap.c
 
       # madeira-bcd (round 660 M024 (d) and M093, built for the 64-bit set in round 2026-11-15): [import-stub] names the exporting module's export table when an
@@ -2063,13 +2004,11 @@ jobs:
       # put back with the other farm-only files.
       - name: Patch wine so DirectInput's callbacks to the program restore the stack (i386 farm only)
         run: |
-          python3 tests/host/check-dinput-cdecl-callbacks.py
           python3 tools/patch-wine-dinput-cdecl-callbacks.py wine
 
       # OpenSmash (Image 3, build 1002): expose api-ms-win-core-memory-l1-1-7 -> kernelbase.dll and match <= schema revision in ApiSetQueryApiSetPresenceEx.
       - name: Expose api-ms-win-core-memory-l1-1-7 through apisetschema (i386 farm only)
         run: |
-          python3 tests/host/check-apiset-memory-1-1-7.py
           python3 tools/patch-wine-apiset-memory-1-1-7.py wine
 
       # WoW64's 32-bit Windows farm (app/Madeira/i386-windows), which upstream
@@ -2242,22 +2181,6 @@ jobs:
           cp libdxmt_combined.a "$GITHUB_WORKSPACE/app/Madeira/"
           echo "::notice::libdxmt_combined.a $(wc -c < libdxmt_combined.a | tr -d ' ') bytes"
 
-      # madeira-bcd (round 579): a BCD Dock session whose game died with an error (Dying Light 32FEAT, The Binding of Isaac VV5NHZ:
-      # c0000005) stayed open on its dead desktop: the session's own program is Wine's desktop, which never closes by itself on iOS.
-      # The library now ends it when the game's last process ended with an error status, nothing of the game runs, the host
-      # finished and 10 s passed (DockGameEnd.swift, process_ios.c's ring of ended processes, wine_session_dock_game_ended), and says
-      # which Windows error the game closed with; auto-tune gets the status.
-      # env.MADEIRA_DOCK_GAME_END = 0 turns it off, env.MADEIRA_DOCK_GAME_END_GRACE sets the seconds.
-      - name: Check Dock game end
-        run: ASAN_OPTIONS=symbolize=0 python3 tests/host/check-dock-game-end.py
-
-      # madeira-bcd (round 624, agent D2 S3 and S7; Geometry Dash from the Windows desktop VDFZHN, Steam with Rockstar's launcher RX4AK5):
-      # the Windows desktop says why a program ended at once. The engine marks a process that made a real OpenGL call (the stub table,
-      # virtual_ios.c) and keeps the mark with its end (process_ios.c, madeira_child_ends_since); the library logs [desktop-exit] and
-      # puts one notice on the session line for an OpenGL program, and once when the JIT pool refuses an image. Text and log only.
-      - name: Check the Windows desktop's exit watch
-        run: ASAN_OPTIONS=symbolize=0 python3 tests/host/check-desktop-exit.py
-
       - name: Build madeira_d3d12.dll from source
         env:
           MAD_BUILD_ID: ipa ${{ steps.bn.outputs.n }}
@@ -2345,7 +2268,6 @@ jobs:
       # env.MADEIRA_USD_DIRECT = 0. A package without it would run every game as before, so the run stops instead.
       - name: Check kernel32-usd.dll (tick count without a fault per call)
         run: |
-          python3 tests/host/check-kernel32-usd-direct.py
           test -f app/Madeira/arm64ec-windows/kernel32-usd.dll || { echo "::error::kernel32-usd.dll was not built (tools/build-wine-extra-dlls.sh, KUD)"; exit 1; }
 
       # madeira-bcd (2026-11-15, owner's decision): DXMT's 64-bit d3d10core.dll and winemetal.dll from the dxmt submodule
@@ -2784,7 +2706,6 @@ jobs:
           # tools/fetch-cached.sh: the plain curl call here; on the owner's Mac (BCD_DOWNLOAD_CACHE) only when Microsoft's copy changed
           bash tools/fetch-cached.sh /tmp/vcr-x86.exe https://aka.ms/vs/17/release/vc_redist.x86.exe \
             -fsSL --retry 3 --retry-delay 2 --proto '=https' --proto-redir '=https' --max-filesize 134217728 || { rm -f /tmp/vcr-x86.exe; echo "::warning::vc_redist.x86.exe not downloaded: the MFC check uses its synthetic package"; }
-          python3 tests/host/check-mfc32.py --require-swift
 
       # The directory has to exist or xcodebuild fails the archive outright,
       # but the DLLs themselves are Microsoft's and cannot be committed.
