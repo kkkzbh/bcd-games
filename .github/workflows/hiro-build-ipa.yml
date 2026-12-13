@@ -2270,9 +2270,16 @@ jobs:
           path: wine/build-arm64ec
           key: wine-arm64ec-${{ steps.winerev.outputs.sha }}-v1
 
+      - name: Hiro - opengl32 as pinned for its opt-in PE DLL
+        run: git -C wine checkout -- dlls/opengl32/unix_private.h
+
       - name: Build extra Wine DLLs for arm64ec
         continue-on-error: true
         run: bash tools/build-wine-extra-dlls.sh "$GITHUB_WORKSPACE/wine/build-native"
+
+      - name: Hiro - opengl32's NULL-sync patch again
+        if: always()
+        run: python3 tools/patch-wine-gl-null-sync.py wine
 
       # madeira-bcd (build 663): the 64-bit kernel32 whose GetTickCount and GetTickCount64 read KUSER_SHARED_DATA where BCD keeps it,
       # not at 0x7ffe0000, where every read was a Mach exception (RDR2: about 20,000 a second). Built by the step above next to the shipped
@@ -2362,10 +2369,24 @@ jobs:
           path: build/dxc-win/out
           key: dxc-win-x64-v1-${{ hashFiles('build/dxc-win/0001-mingw-w64-build.patch', 'build/dxc-win/mingw-x86_64.cmake', 'tools/build-dxcompiler.sh') }}
 
+      - name: Hiro - build DXC from its committed generated sources
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("tools/build-dxcompiler.sh"); s = p.read_text()
+          old = "-DHLSL_BUILD_DXILCONV=OFF)"
+          assert s.count(old) == 1, "tools/build-dxcompiler.sh changed: update tools/hiro-build-workflow.py"
+          p.write_text(s.replace(old, "-DHLSL_BUILD_DXILCONV=OFF -DHLSL_DISABLE_SOURCE_GENERATION=ON)"))
+          PY
+
       - name: Build dxcompiler.dll and ship it as dxcompiler-optin.dll
         if: env.MINGW_OK == '1'
         continue-on-error: true
         run: bash tools/build-dxcompiler.sh
+
+      - name: Hiro - put tools/build-dxcompiler.sh back
+        if: always()
+        run: git checkout -- tools/build-dxcompiler.sh
 
       - name: Save dxcompiler.dll
         if: steps.dxccache.outputs.cache-hit != 'true' && hashFiles('build/dxc-win/out/dxcompiler.dll') != ''

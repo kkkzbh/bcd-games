@@ -96,6 +96,46 @@ MSC_STEP = """\
 
 """
 
+# Steps put around upstream's steps: things upstream's own Mac gets from its long-lived state or its setup,
+# which a fresh GitHub runner has to be told. Each is undone after the step, so caches keyed on these
+# files and every later step see upstream's tree.
+AROUND = {
+    # DXC verifies its in-tree generated sources only where clang-format is installed: upstream's Mac has
+    # none, the runner has a different clang-format, and the compare fails (DxilConstants.h). Building
+    # from the committed sources, as upstream does, is HLSL_DISABLE_SOURCE_GENERATION.
+    "Build dxcompiler.dll and ship it as dxcompiler-optin.dll": ("""\
+      - name: Hiro - build DXC from its committed generated sources
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("tools/build-dxcompiler.sh"); s = p.read_text()
+          old = "-DHLSL_BUILD_DXILCONV=OFF)"
+          assert s.count(old) == 1, "tools/build-dxcompiler.sh changed: update tools/hiro-build-workflow.py"
+          p.write_text(s.replace(old, "-DHLSL_BUILD_DXILCONV=OFF -DHLSL_DISABLE_SOURCE_GENERATION=ON)"))
+          PY
+
+""", """\
+      - name: Hiro - put tools/build-dxcompiler.sh back
+        if: always()
+        run: git checkout -- tools/build-dxcompiler.sh
+
+"""),
+    # opengl32-optin.dll is built only from an opengl32 "the pin left as it is", but round 707's NULL-sync
+    # patch edits dlls/opengl32/unix_private.h, which only the unix side (built earlier, in ntdll-unix)
+    # includes; the PE DLL (thunks.c, wgl.c) does not. Upstream's Mac keeps an opengl32-optin.dll from
+    # before that patch. The header goes back to the pin for this step and the patch is applied again after.
+    "Build extra Wine DLLs for arm64ec": ("""\
+      - name: Hiro - opengl32 as pinned for its opt-in PE DLL
+        run: git -C wine checkout -- dlls/opengl32/unix_private.h
+
+""", """\
+      - name: Hiro - opengl32's NULL-sync patch again
+        if: always()
+        run: python3 tools/patch-wine-gl-null-sync.py wine
+
+"""),
+}
+
 # (upstream text, replacement): each must occur exactly once in the part it is applied to.
 HEAD_EDITS = [
     ("name: Build Madeira IPA (unsigned)\n", "name: Hiro build IPA\n"),
@@ -208,12 +248,16 @@ def generate(upstream):
                     text = replace_once(text, old, new, f"step {name!r}")
         if name == "Locate Metal Shader Converter headers":
             out.append(MSC_STEP)
+        if name in AROUND:
+            out.append(AROUND[name][0])
         out.append(text)
+        if name in AROUND:
+            out.append(("\n" if not text.endswith("\n\n") else "") + AROUND[name][1])
         if name == "Package the BCD unsigned IPA":
             out.append(("\n" if not text.endswith("\n\n") else "") + PUBLISH_STEP)
         if not name and "actions/checkout@" in text and HOOK_STEPS not in out:
             out.append(("\n" if not text.endswith("\n\n") else "") + HOOK_STEPS)
-    for needed in ("Package the BCD unsigned IPA", "Locate Metal Shader Converter headers", *DROP_BY_NAME):
+    for needed in ("Package the BCD unsigned IPA", "Locate Metal Shader Converter headers", *AROUND, *DROP_BY_NAME):
         if needed not in names:
             raise SystemExit(f"hiro-build-workflow: upstream has no step {needed!r}: update the script")
     for prefix in STEP_EDITS:
