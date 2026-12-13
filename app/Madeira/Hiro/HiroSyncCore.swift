@@ -209,9 +209,11 @@ struct HiroSaveInfo: Decodable, Equatable {
     var size: Int64?
     var device: String?
     var createdAt: String?
+    /// The library build the uploading device had installed (nil: a copy Hiro did not install).
+    var build: String?
 
     enum CodingKeys: String, CodingKey {
-        case version, size, device
+        case version, size, device, build
         case contentHash = "content_hash"
         case createdAt = "created_at"
     }
@@ -223,10 +225,53 @@ struct HiroGame: Decodable, Equatable {
     var kind: String?
     var exe: String?
     var savePaths: [String]?
+    /// The library copy's exact files (nil for Steam games and empty folders).
+    var build: String?
+    var sizeBytes: Int64?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, kind, exe
+        case id, title, kind, exe, build
         case savePaths = "save_paths"
+        case sizeBytes = "size_bytes"
+    }
+}
+
+/// The install marker Hiro writes at the top of a game folder it installed (`.hiro-install.json`, the same file the
+/// Linux client writes). The game's identity comes from here, never from names or hashes.
+struct HiroMarker: Codable, Equatable {
+    static let name = ".hiro-install.json"
+
+    var gameID: String
+    var build: String
+    var exe: String?
+    /// The library files this build installed, so an update removes only files the new build no longer has, never
+    /// files the game wrote itself.
+    var files: [String]?
+    var installedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case gameID = "game_id"
+        case build, exe, files
+        case installedAt = "installed_at"
+    }
+
+    static func read(_ folder: URL) -> HiroMarker? {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)),
+              let marker = try? JSONDecoder().decode(HiroMarker.self, from: data), !marker.gameID.isEmpty else { return nil }
+        return marker
+    }
+
+    func write(_ folder: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(self).write(to: folder.appendingPathComponent(Self.name), options: .atomic)
+    }
+
+    /// The build of the copy a game runs from, when Hiro installed it.
+    static func build(of context: HiroGameContext, drive: URL) -> String? {
+        guard let root = context.root, let marker = read(drive.appendingPathComponent(root)),
+              marker.gameID == context.gameID, !marker.build.isEmpty else { return nil }
+        return marker.build
     }
 }
 
@@ -318,9 +363,10 @@ struct HiroAPI {
         return kept
     }
 
-    func upload(_ gameID: String, zip: URL, baseVersion: Int, force: Bool, timeout: TimeInterval = 60) async throws -> HiroUploadResult {
+    func upload(_ gameID: String, zip: URL, baseVersion: Int, force: Bool, build: String? = nil, timeout: TimeInterval = 60) async throws -> HiroUploadResult {
         var query = ["base_version": String(baseVersion), "device": config.device]
         if force { query["force"] = "1" }
+        if let build, !build.isEmpty { query["build"] = build }
         var request = try makeRequest("POST", "games/\(gameID)/saves", query: query, timeout: timeout)
         request.setValue("application/zip", forHTTPHeaderField: "Content-Type")
         let (data, response) = try await session.upload(for: request, fromFile: zip)
@@ -400,6 +446,7 @@ enum HiroPullOutcome {
     case go(String)                                 // start; the words are for the log
     case offline(String)                            // the server could not be asked
     case conflict(local: String, server: HiroSaveInfo)  // both sides changed since the last sync
+    case otherBuild(server: HiroSaveInfo, mine: String) // the newer saves come from another game build
 }
 
 /// One at a time: every push and pull goes through here, so two never write the same game's state at once.
@@ -497,7 +544,8 @@ actor HiroSyncWorker {
         let api = HiroAPI(config: config)
         do {
             let result = try await HiroAPI.retryingUnreached(budget: 20) {
-                try await api.upload(context.gameID, zip: zip, baseVersion: state.version, force: force)
+                try await api.upload(context.gameID, zip: zip, baseVersion: state.version, force: force,
+                                     build: HiroMarker.build(of: context, drive: drive))
             }
             let outcome: HiroPushOutcome
             switch result {
@@ -539,7 +587,8 @@ actor HiroSyncWorker {
 
     /// Before a game starts: brings the server's saves down when they are newer and this device's did not change since
     /// the last sync; says when both changed.
-    func pull(_ context: HiroGameContext) async -> HiroPullOutcome {
+    /// `anyBuild`: the player already agreed to take saves another game build wrote.
+    func pull(_ context: HiroGameContext, anyBuild: Bool = false) async -> HiroPullOutcome {
         guard let config = HiroConfig.load() else { return .go("not configured") }
         let api = HiroAPI(config: config)
         let latest: HiroSaveInfo?
@@ -556,6 +605,9 @@ actor HiroSyncWorker {
         }
         let localUnchanged = local.count == 0 || (state.hash != nil && local.hash == state.hash)
         if localUnchanged && state.conflictVersion == nil {
+            if !anyBuild, let theirs = latest.build, let mine = HiroMarker.build(of: context, drive: drive), theirs != mine {
+                return .otherBuild(server: latest, mine: mine)
+            }
             do {
                 try await restore(context, latest, api: api)
                 return .go("version \(latest.version) brought down")

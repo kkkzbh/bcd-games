@@ -20,6 +20,21 @@ or edit `Files › BCD › Hiro › config.json`:
 single-label or `.local` host name (`NSAllowsLocalNetworking`). A Tailscale MagicDNS name (`*.ts.net`) is a public-style
 name and needs HTTPS (Tailscale can issue the certificate: `tailscale cert`).
 
+## Installing games from the Hiro library
+
+Add Game › **从 Hiro 库安装** (shown once BCD is connected) lists the server's local games. Install puts a game in
+`drive_c/Games/<id>/` and adds it to the library. Every file is checked against its SHA-256; an interrupted install
+resumes (files in place are recognised by hash); an update fetches only changed files and removes only files the
+previous build installed, never files the game wrote. The download keeps going in the background for as long as
+`background-download` allows. The folder gets `.hiro-install.json`, the same marker the Linux client writes:
+
+```json
+{ "game_id": "yb1", "build": "13d08008ad2b11e5", "exe": "Game.exe", "files": ["..."], "installed_at": "..." }
+```
+
+`build` names the library copy's exact files. Every save version records the build that wrote it; before Play, saves
+from a different build are not taken without asking (take them / keep this device's / cancel).
+
 ## Which games
 
 - Installed by Hiro under `C:\Games\<id>\...` (drive_c/Games/<id>): the id is taken from the path.

@@ -140,6 +140,27 @@ enum HiroSync {
                           [("仍然开始", .default, go), ("取消", .cancel, stop)])
                 case .conflict:
                     askAboutConflict(context, then: go, cancelled: stop)
+                case .otherBuild(let server, let mine):
+                    log("\(context.title): before Play, version \(server.version) comes from build \(server.build ?? "?"), this device has \(mine)")
+                    alert("存档来自另一个游戏版本",
+                          "服务器上的存档 v\(server.version)（\(server.device ?? "另一台设备")）是用另一个版本的游戏写的，这台设备的游戏版本不同，可能读不了它。\n\n仍然拉取的话，这台设备的存档会先备份；服务器上的每个版本也都保留着。",
+                          [("仍然拉取", .default, {
+                              Task.detached(priority: .userInitiated) {
+                                  let again = await HiroSyncWorker.shared.pull(context, anyBuild: true)
+                                  await MainActor.run {
+                                      switch again {
+                                      case .offline(let why):
+                                          alert("拉取存档失败", why, [("仍然开始", .default, go), ("取消", .cancel, stop)])
+                                      case .conflict:
+                                          askAboutConflict(context, then: go, cancelled: stop)
+                                      case .go, .otherBuild:
+                                          go()
+                                      }
+                                  }
+                              }
+                          }),
+                           ("用这台设备的存档", .default, go),
+                           ("取消", .cancel, stop)])
                 }
             }
         }

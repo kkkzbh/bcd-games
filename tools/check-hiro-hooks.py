@@ -30,13 +30,14 @@ HOOKS = [
      'url.host?.lowercased() == "play"', "after"),
     ("ContentView.swift", "if HiroSync.holdPlayForSaves(entry, spinner: spinner, then: { launchLibraryEntry(entry) }) { return }",
      r"func launchLibraryEntry\(_ entry: LibraryEntry\)", "AutoTune.holdPlayForVerdict(", "before"),
+    ("BCDAddGame.swift", "HiroAddGameRow()", r"var listing: some View", "run: addEveryGame)", "before"),
 ]
 
-DECL = re.compile(r"^(\s*)(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|internal|public|static|final|override|mutating|nonisolated|convenience|required|@MainActor)\s+)*(?:func\s+\w+|init)\s*[(<]")
+DECL = re.compile(r"^(\s*)(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|internal|public|static|final|override|mutating|nonisolated|convenience|required|@MainActor)\s+)*(?:func\s+\w+\s*[(<]|init\s*[(<]|var\s+\w+\s*:[^=]*\{\s*$)")
 
 
 def enclosing(lines, index):
-    """The declaration line index and the body's last line index of the function around lines[index]."""
+    """The declaration line index and the body's last line index of the function (or computed property) around lines[index]."""
     indent = len(lines[index]) - len(lines[index].lstrip())
     for i in range(index - 1, -1, -1):
         m = DECL.match(lines[i])
@@ -78,7 +79,7 @@ def check():
     if not re.search(r"<key>NSAllowsLocalNetworking</key>\s*<true/>", plist):
         errors.append("Info.plist: NSAllowsLocalNetworking is no longer true (plain HTTP to the Hiro server)")
     project = (ROOT / "app" / "Madeira.xcodeproj" / "project.pbxproj").read_text()
-    for source in ("HiroSyncCore.swift", "HiroSyncLive.swift"):
+    for source in ("HiroSyncCore.swift", "HiroSyncLive.swift", "HiroLibrary.swift"):
         if not re.search(rf"/\* (?:Hiro/)?{re.escape(source)} in Sources \*/,", project):
             errors.append(f"project.pbxproj: {source} is not compiled into the app")
     return errors

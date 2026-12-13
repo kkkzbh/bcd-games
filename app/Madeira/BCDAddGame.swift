@@ -214,6 +214,7 @@ struct BCDAddGame: View {
                 row(id: "add.every", symbol: "square.stack.3d.down.right", title: busy ? "Adding…" : "Add every game in drive_c",
                     detail: everyGame ?? "Finds the games in drive_c and adds those your library lacks, each with its main program.",
                     enabled: !busy, run: addEveryGame)
+                HiroAddGameRow()
             }
             BCDEyebrow(text: "drive_c").padding(.top, 10).padding(.leading, 4)
         }
