@@ -1,4 +1,4 @@
-# Hiro fork: follows BCD's stable releases. Every hour, when thebcd69/bcd-games has a release
+# Hiro fork: follows BCD's stable releases. Once a day (03:23 Beijing time), when thebcd69/bcd-games has a release
 # the hiro branch does not contain, it is merged in, the Hiro hooks are checked
 # (tools/check-hiro-hooks.py), hiro-build-ipa.yml is generated again from upstream's build-ipa.yml
 # (tools/hiro-build-workflow.py) and the merge is pushed with the HIRO_SYNC_DEPLOY_KEY deploy key
@@ -9,7 +9,7 @@ name: Hiro follow upstream
 
 on:
   schedule:
-    - cron: '23 * * * *'
+    - cron: '23 19 * * *'
   workflow_dispatch:
 
 permissions:
