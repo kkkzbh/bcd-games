@@ -8,17 +8,19 @@ marked `Hiro fork (2026-12-13)`.
 
 Open this link on the iPhone (Safari, Notes, a QR code):
 
-    bcd://hiro?server=http://100.119.38.105:7480&token=<token>&device=iphone&interval=3
+    bcd://hiro?server=https://km6.tailc5664b.ts.net:7480&token=<token>&device=iphone&interval=3
 
 or edit `Files › BCD › Hiro › config.json`:
 
 ```json
-{ "server": "http://100.119.38.105:7480", "token": "...", "device": "iphone", "intervalMinutes": 3 }
+{ "server": "https://km6.tailc5664b.ts.net:7480", "token": "...", "device": "iphone", "intervalMinutes": 3 }
 ```
 
-`/api/v1` is added to `server`. Plain HTTP works to an IP address (ATS does not apply to IP literals) and to a
-single-label or `.local` host name (`NSAllowsLocalNetworking`). A Tailscale MagicDNS name (`*.ts.net`) is a public-style
-name and needs HTTPS (Tailscale can issue the certificate: `tailscale cert`).
+`/api/v1` is added to `server`. Use HTTPS with the server's Tailscale name: hirod serves the certificate
+`tailscale cert` issues for it (Let's Encrypt, renewed daily by `hiro-cert.timer`). Plain HTTP does not work on iOS 27,
+not even to a Tailscale `100.x` address: ATS refuses it despite `NSAllowsLocalNetworking`, which covers only
+single-label and `.local` names. The phone must be on the tailnet (here: Shadowrocket's Tailscale, connected, with
+rules sending `100.64.0.0/10` and `tailc5664b.ts.net` to it).
 
 ## Installing games from the Hiro library
 
