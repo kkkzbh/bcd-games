@@ -35,7 +35,7 @@ import sys
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "v1"
+VERSION = "v1"   # bump when what is packed changes: this file is not in the key, so editing it keeps the cache
 MANIFEST = ".hiro-native.json"
 LIMIT = 6 << 30   # GitHub keeps 10 GB of caches per repository; the component caches use under 2
 
@@ -45,6 +45,7 @@ KEY_IGNORES = {
     ".github/workflows/hiro-sync-upstream.yml",
     "tools/check-hiro-hooks.py",
     "tools/hiro-altsource.py",
+    "tools/hiro-native-cache.py",   # packs and unpacks; makes nothing (VERSION covers a change in what it packs)
 }
 
 # Outside app/: build trees and toolchains only the native phase reads.
@@ -159,7 +160,9 @@ def unpack(tar):
             target = (ROOT / m.name).resolve()
             if m.name.startswith("/") or ".." in Path(m.name).parts or not target.is_relative_to(ROOT):
                 raise SystemExit(f"hiro-native-cache: refusing {m.name}")
-        t.extractall(ROOT, members=members)
+        # "tar", not the default "data": the native phase leaves absolute symlinks into the checkout
+        # (build/dxmt-d3d11/patchroot/dxmt), which "data" refuses. The names were checked above.
+        t.extractall(ROOT, members=members, filter="tar")
     manifest = ROOT / MANIFEST
     for f in json.loads(manifest.read_text())["deleted"]:
         (ROOT / f).unlink(missing_ok=True)
