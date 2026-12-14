@@ -37,16 +37,51 @@ enum HiroSync {
 
     private static func log(_ line: String) { LogStore.shared.log("[hiro] " + line) }
 
-    /// The Hiro side of a library game, or nil when Hiro has nothing to do with it (not set up, the Windows desktop,
-    /// a Steam game, a game the server does not know).
-    private static func context(_ entry: LibraryEntry) -> HiroGameContext? {
+    /// Which Hiro game a library game is, or nil when Hiro has nothing to do with it (not set up, the Windows
+    /// desktop, a Steam game).
+    private static func identity(_ entry: LibraryEntry) -> HiroCatalog.Identity? {
         guard HiroConfig.load() != nil, entry.desktop != true, entry.steamAppID == nil else { return nil }
+        return HiroCatalog.identity(key: GameSaveAuto.key(entry), relativePath: entry.relativePath, drive: LibraryModel.drive)
+    }
+
+    /// The Hiro side of a library game: one Hiro installed, or one the player linked to a Hiro game.
+    private static func context(_ entry: LibraryEntry) -> HiroGameContext? {
+        let install = { MainActor.assumeIsolated { GameSaveAuto.installFolder(entry) } }
+        switch identity(entry) {
+        case .installed(let id, let root)?:
+            // @game/ on the server: drive_c/Games/<folder> of the install.
+            return HiroGameContext(key: GameSaveAuto.key(entry), gameID: id, title: entry.title, install: install(), root: root)
+        case .linked(let id)?:
+            // @game/: the game's own folder.
+            let folder = install()
+            return HiroGameContext(key: GameSaveAuto.key(entry), gameID: id, title: entry.title, install: folder, root: folder)
+        case .unknown?, nil:
+            return nil
+        }
+    }
+
+    /// A game Hiro did not install whose program the server's library has: the player says once which Hiro game it
+    /// is, or that it is not synced. Then Play goes on (`then`, or the save pull of the game just linked).
+    private static func askWhichGame(_ entry: LibraryEntry, _ candidates: [HiroGame], spinner: @escaping (Bool) -> Void,
+                                     then: @escaping () -> Void) {
         let key = GameSaveAuto.key(entry)
-        guard let id = HiroCatalog.gameID(key: key, title: entry.title, relativePath: entry.relativePath) else { return nil }
-        let install = MainActor.assumeIsolated { GameSaveAuto.installFolder(entry) }
-        // @game/ on the server: drive_c/Games/<id> for a game Hiro installed, else the game's own folder.
-        let hiroRoot = HiroPaths.gameID(relativePath: entry.relativePath) == id ? "Games/" + id : install
-        return HiroGameContext(key: key, gameID: id, title: entry.title, install: install, root: hiroRoot)
+        var actions: [(String, UIAlertAction.Style, () -> Void)] = candidates.map { game in
+            (game.title == game.id ? game.id : "\(game.title)（\(game.id)）", UIAlertAction.Style.default, {
+                HiroCatalog.link(key: key, to: game)
+                log("\(entry.title): linked to the Hiro game \(game.id)")
+                if !holdPlayForSaves(entry, spinner: spinner, then: then) { then() }
+            })
+        }
+        actions.append(("不同步这个游戏", .destructive, {
+            HiroCatalog.link(key: key, to: nil)
+            log("\(entry.title): not synced with Hiro (the player's choice)")
+            bypass = entry.id
+            then()
+        }))
+        actions.append(("取消", .cancel, {}))
+        alert("这个游戏是 Hiro 库里的哪一个？",
+              "「\(entry.title)」不是从 Hiro 安装的，但 Hiro 库里有同名启动程序的游戏。选它对应的游戏后，开始前会先拉取存档，结束后上传；只问这一次。",
+              actions)
     }
 
     // MARK: Hooks
@@ -112,7 +147,11 @@ enum HiroSync {
     /// when the start waits (it comes back through `then`), false to go on now.
     static func holdPlayForSaves(_ entry: LibraryEntry, spinner: @escaping (Bool) -> Void, then: @escaping () -> Void) -> Bool {
         if bypass == entry.id { bypass = nil; return false }
-        guard let context = context(entry) else { return false }
+        guard let context = context(entry) else {
+            guard case .unknown(let candidates)? = identity(entry), !candidates.isEmpty else { return false }
+            askWhichGame(entry, candidates, spinner: spinner, then: then)
+            return true
+        }
         if holding.contains(entry.id) { return true }   // a second Play while the first one waits
         holding.insert(entry.id)
         spinner(true)

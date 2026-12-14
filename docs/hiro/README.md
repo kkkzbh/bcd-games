@@ -39,8 +39,10 @@ from a different build are not taken without asking (take them / keep this devic
 
 ## Which games
 
-- Installed by Hiro under `C:\Games\<id>\...` (drive_c/Games/<id>): the id is taken from the path.
-- Elsewhere: matched against `GET /games` by program file name and title.
+- Installed by Hiro: the install marker (`drive_c/Games/<folder>/.hiro-install.json`) names the game. A folder's
+  name is never taken for an id.
+- Not installed by Hiro, when the library has a game with the same program file name: the first Play asks which Hiro
+  game it is (or not to sync it) and remembers the answer.
 - Steam games: never (Steam Cloud syncs them). The Windows desktop: never.
 
 ## When saves move

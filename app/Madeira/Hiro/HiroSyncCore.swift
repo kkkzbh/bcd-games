@@ -78,6 +78,10 @@ struct HiroOpenSession: Codable, Equatable {
 
 struct HiroGameState: Codable, Equatable {
     var gameID: String?
+    /// A game Hiro did not install: the Hiro game the player said it is (HiroSync asks once, at its first Play).
+    var linkedID: String?
+    /// A game Hiro did not install that the player chose not to sync.
+    var linkDeclined: Bool?
     /// The server's version these saves were last synced to (0: never).
     var version = 0
     /// The content hash of the local saves at that sync.
@@ -176,11 +180,12 @@ enum HiroPaths {
         GameSaveBackups.users(drive: drive).first ?? "user"
     }
 
-    /// The Hiro id in a path Hiro installed: Games/<id>/...
-    static func gameID(relativePath: String) -> String? {
+    /// The folder under drive_c/Games a program sits in ("Games/<folder>"), where Hiro installs games. Only the
+    /// install marker inside it says which game it is: a folder's name is never taken for an id.
+    static func gamesFolder(relativePath: String) -> String? {
         guard let parts = GameSaveRules.parts(relativePath), parts.count >= 3,
               parts[0].caseInsensitiveCompare("Games") == .orderedSame else { return nil }
-        return parts[1]
+        return "Games/" + parts[1]
     }
 }
 
@@ -401,21 +406,40 @@ enum HiroCatalog {
 
     static func set(_ list: [HiroGame]) { lock.lock(); games = list; lock.unlock() }
 
-    /// The Hiro game a library game is: from its path (Games/<id>/), an earlier match, or the server's list (same
-    /// program file name and same title).
-    static func gameID(key: String, title: String, relativePath: String) -> String? {
-        if let id = HiroPaths.gameID(relativePath: relativePath) { return id }
-        if let id = HiroStateStore.get(key).gameID { return id }
-        let program = (relativePath.replacingOccurrences(of: "\\", with: "/") as NSString).lastPathComponent.lowercased()
-        lock.lock()
-        let match = games.first { game in
-            let exe = ((game.exe ?? "").replacingOccurrences(of: "\\", with: "/") as NSString).lastPathComponent.lowercased()
-            return !exe.isEmpty && exe == program && game.title.caseInsensitiveCompare(title) == .orderedSame
+    /// Which Hiro game a library game is. The identity comes with the install, never from names or hashes:
+    ///   - installed: Hiro installed it, and the marker in its Games/<folder>/ names the game;
+    ///   - linked: the player said which Hiro game it is (asked once, at the first Play; HiroSync);
+    ///   - unknown: neither; `candidates` are the server's games with the same program file name, to ask about
+    ///     (none once the player chose not to sync it).
+    enum Identity: Equatable {
+        case installed(id: String, root: String)
+        case linked(id: String)
+        case unknown(candidates: [HiroGame])
+    }
+
+    static func identity(key: String, relativePath: String, drive: URL) -> Identity {
+        if let folder = HiroPaths.gamesFolder(relativePath: relativePath),
+           let marker = HiroMarker.read(drive.appendingPathComponent(folder)) {
+            return .installed(id: marker.gameID, root: folder)
         }
-        lock.unlock()
-        guard let match else { return nil }
-        HiroStateStore.update(key) { $0.gameID = match.id; $0.serverRoots = match.savePaths }
-        return match.id
+        let state = HiroStateStore.get(key)
+        if let id = state.linkedID { return .linked(id: id) }
+        if state.linkDeclined == true { return .unknown(candidates: []) }
+        let program = (relativePath.replacingOccurrences(of: "\\", with: "/") as NSString).lastPathComponent.lowercased()
+        lock.lock(); defer { lock.unlock() }
+        return .unknown(candidates: games.filter { game in
+            let exe = ((game.exe ?? "").replacingOccurrences(of: "\\", with: "/") as NSString).lastPathComponent.lowercased()
+            return !exe.isEmpty && exe == program
+        })
+    }
+
+    /// The player's answer for a game Hiro did not install: `game`, or nil for "do not sync it".
+    static func link(key: String, to game: HiroGame?) {
+        HiroStateStore.update(key) { state in
+            state.linkedID = game?.id
+            state.linkDeclined = game == nil ? true : nil
+            if let game { state.gameID = game.id; state.serverRoots = game.savePaths }
+        }
     }
 }
 
