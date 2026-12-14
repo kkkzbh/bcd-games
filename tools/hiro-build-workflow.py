@@ -13,6 +13,9 @@ conflicts there. This script derives the fork's build from it:
     them, and many need files the public repository does not have (docs/); every step that
     patches, builds or checks the built app stays;
   - checks the Hiro hooks and that this file is current;
+  - caches the native phase (every step from NATIVE_FROM up to NATIVE_UNTIL) as one entry keyed on
+    everything it reads (tools/hiro-native-cache.py): a commit that changes only Swift sources or docs
+    restores its outputs and goes straight to the archive;
   - versions every build 0.1.<build>.<run> and publishes a GitHub release with BCD-Hiro.ipa and
     the SideStore source instead of the owner's private OTA signing.
 Every edit must find its upstream text exactly once; when upstream changes it, this fails
@@ -95,6 +98,79 @@ MSC_STEP = """\
           shasum -a 256 app/Madeira/d3d12/libmetalirconverter.dylib
 
 """
+
+# The native phase: from this step up to (not including) NATIVE_UNTIL. It never reads the app's Swift
+# sources (checked below), so its outputs are cached on everything else (tools/hiro-native-cache.py).
+NATIVE_FROM = "Install newer bison (macOS ships an ancient 2.3)"
+NATIVE_UNTIL = "Stage licence copies"
+NATIVE_ALWAYS = {"Verify all linked archives exist"}   # cheap, and checks what a restore put back
+NATIVE_IF = "steps.hironative.outputs.hit != 'true'"
+SWIFT_READ = re.compile(r"\.swift\b")
+
+NATIVE_RESTORE = """\
+      # Hiro fork: the native phase's outputs, when nothing it reads has changed (tools/hiro-native-cache.py).
+      - name: Hiro - native phase key
+        id: hironativekey
+        run: python3 tools/hiro-native-cache.py key >> "$GITHUB_OUTPUT"
+
+      - name: Hiro - restore the native phase
+        id: hironativecache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/hiro-native.tar
+          key: ${{ steps.hironativekey.outputs.key }}
+
+      - name: Hiro - unpack the native phase
+        id: hironative
+        if: steps.hironativecache.outputs.cache-hit == 'true'
+        run: |
+          set -euo pipefail
+          python3 tools/hiro-native-cache.py unpack "$RUNNER_TEMP/hiro-native.tar"
+          rm -f "$RUNNER_TEMP/hiro-native.tar"
+          echo "hit=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::native phase restored from the cache: only the app is built"
+
+"""
+
+NATIVE_SAVE = """\
+      - name: Hiro - pack the native phase
+        id: hironativepack
+        if: steps.hironative.outputs.hit != 'true'
+        run: python3 tools/hiro-native-cache.py pack "$RUNNER_TEMP/hiro-native.tar"
+
+      - name: Hiro - save the native phase
+        if: steps.hironative.outputs.hit != 'true' && steps.hironativepack.outputs.ok == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/hiro-native.tar
+          key: ${{ steps.hironativekey.outputs.key }}
+
+      - name: Hiro - drop the packed native phase
+        if: always()
+        run: rm -f "$RUNNER_TEMP/hiro-native.tar"
+
+"""
+
+
+def skip_on_restore(text):
+    """Each step in `text` runs only when the native phase was not restored."""
+    lines = text.splitlines(keepends=True)
+    starts = [i for i, l in enumerate(lines) if l.startswith(STEP_INDENT)]
+    for i in reversed(starts):
+        end = next((j for j in starts if j > i), len(lines))
+        cond = next((j for j in range(i, end) if re.match(r"^ {8}if:|^      - if:", lines[j])), None)
+        if cond is None:
+            lines.insert(i + 1, f"        if: {NATIVE_IF}\n")
+            continue
+        head, expr = lines[cond].rstrip("\n").split("if:", 1)
+        expr = expr.strip()
+        if expr.startswith(("|", ">")):
+            raise SystemExit("hiro-build-workflow: a multi-line if: in the native phase: update skip_on_restore")
+        m = re.fullmatch(r"\$\{\{(.*)\}\}", expr)
+        expr = (m.group(1) if m else expr).strip()
+        lines[cond] = f"{head}if: {NATIVE_IF} && ({expr})\n"
+    return "".join(lines)
+
 
 # Steps put around upstream's steps: things upstream's own Mac gets from its long-lived state or its setup,
 # which a fresh GitHub runner has to be told. Each is undone after the step, so caches keyed on these
@@ -240,12 +316,27 @@ def generate(upstream):
     for old, new in HEAD_EDITS:
         head = replace_once(head, old, new, "the workflow head")
     out, dropped, names, tests_out = [], 0, set(), 0
+    native = False
     for block in blocks:
         name = step_name(block)
         names.add(name)
+        if name == NATIVE_FROM:
+            native = True
+            out.append(NATIVE_RESTORE)
+        elif name == NATIVE_UNTIL:
+            if not native:
+                raise SystemExit(f"hiro-build-workflow: {NATIVE_UNTIL!r} comes before {NATIVE_FROM!r}: update the script")
+            native = False
+            out.append(NATIVE_SAVE)
         if name in DROP_BY_NAME or is_host_test(block):
             dropped += 1
             continue
+        if native:
+            read = [l for l in step_run(block) if SWIFT_READ.search(l) and not l.startswith("#")]
+            if read:
+                raise SystemExit(f"hiro-build-workflow: native step {name!r} reads Swift sources ({read[0]!r}), "
+                                 "which tools/hiro-native-cache.py leaves out of its key: update both")
+        start = len(out)
         kept = [l for l in block if not TEST_STATEMENT.match(l.rstrip("\n"))]
         tests_out += len(block) - len(kept)
         if len(kept) != len(block) and not [l for l in step_run(kept) if l and not l.startswith("#")]:
@@ -267,6 +358,10 @@ def generate(upstream):
             out.append(("\n" if not text.endswith("\n\n") else "") + PUBLISH_STEP)
         if not name and "actions/checkout@" in text and HOOK_STEPS not in out:
             out.append(("\n" if not text.endswith("\n\n") else "") + HOOK_STEPS)
+        if native and name not in NATIVE_ALWAYS:
+            out[start:] = [skip_on_restore(t) for t in out[start:]]
+    if native or NATIVE_SAVE not in out:
+        raise SystemExit(f"hiro-build-workflow: no {NATIVE_FROM!r} ... {NATIVE_UNTIL!r} native phase: update the script")
     for needed in ("Package the BCD unsigned IPA", "Locate Metal Shader Converter headers", *AROUND, *DROP_BY_NAME):
         if needed not in names:
             raise SystemExit(f"hiro-build-workflow: upstream has no step {needed!r}: update the script")
