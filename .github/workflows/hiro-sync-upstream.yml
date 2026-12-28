@@ -1,15 +1,7 @@
-# Hiro fork: follows BCD's stable releases. Once a day (03:23 Beijing time), when thebcd69/bcd-games has a release
-# the hiro branch does not contain, it is merged in, the Hiro hooks are checked
-# (tools/check-hiro-hooks.py), hiro-build-ipa.yml is generated again from upstream's build-ipa.yml
-# (tools/hiro-build-workflow.py) and the merge is pushed with the HIRO_SYNC_DEPLOY_KEY deploy key
-# (GITHUB_TOKEN may not push workflow files, and its pushes start no workflows). The push
-# starts hiro-build-ipa.yml, which publishes the release and the SideStore source.
-# A conflict or a misplaced hook fails this run and pushes nothing.
+# Manually merge the latest stable BCD release into hiro. Dispatch the IPA build separately.
 name: Hiro follow upstream
 
 on:
-  schedule:
-    - cron: '23 19 * * *'
   workflow_dispatch:
 
 permissions:
@@ -58,4 +50,4 @@ jobs:
           fi
           python3 tools/check-hiro-hooks.py
           git push origin HEAD:hiro
-          echo "::notice::merged $TAG into hiro; the push starts the IPA build"
+          echo "::notice::merged $TAG into hiro"

@@ -6,11 +6,6 @@ name: Hiro Swift check
 
 on:
   workflow_dispatch:
-  push:
-    branches: [hiro]
-    paths:
-      - "app/Madeira/**/*.swift"
-      - .github/workflows/hiro-swift-check.yml
 
 concurrency:
   group: hiro-swift-check-${{ github.ref }}
